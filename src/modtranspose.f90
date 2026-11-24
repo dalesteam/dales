@@ -14,14 +14,14 @@ module modtranspose
 
   character(len=*), parameter :: modname = 'modtranspose'
 
-  public :: t_transposer
+  public :: transposer_t
 
-  interface t_transposer
+  interface transposer_t
     procedure :: build_transposer
-  end interface t_transposer
+  end interface transposer_t
 
   ! Derived type that wraps the transpose routines.
-  type :: t_transposer
+  type :: transposer_t
     !> Pencil dimensions.
     integer :: iony, jonx, konx
   contains
@@ -32,12 +32,7 @@ module modtranspose
     procedure :: y_to_x => transpose_y_to_x
     procedure :: y_to_z => transpose_y_to_z
     procedure :: z_to_y => transpose_z_to_y
-  end type t_transposer
-!!$omp declare mapper (t_transposer::x) map ( &
-!!$omp  x%iony &
-!!$omp , x%jonx &
-!!$omp , x%konx &
-!!$omp )
+  end type transposer_t
 
   type(MPI_DATATYPE) :: MPI_DTYPE
 
@@ -46,7 +41,7 @@ contains
   !> Initialize transpose object.
   pure function build_transposer() result(this)
 
-    type(t_transposer) :: this
+    type(transposer_t) :: this
 
     this%iony = itot / nprocy
     if (mod(itot, nprocy) > 0) this%iony = this%iony + 1
@@ -64,7 +59,7 @@ contains
   !! @return minimum buffer size for transposing.
   pure function transpose_get_buffer_size(this) result(size)
     
-    class(t_transposer), intent(in) :: this
+    class(transposer_t), intent(in) :: this
 
     integer(longint) :: size_x, size_y, size_z, size_z2, size
 
@@ -91,7 +86,7 @@ contains
   !! @param[out] buffer Buffer for transposing.
   subroutine transpose_z_to_x(this, pz, px, buffer)
 
-    class(t_transposer),          intent(in)  :: this
+    class(transposer_t),          intent(in)  :: this
     real(pois_r),        pointer, intent(in)  :: pz(:,:,:)
     real(pois_r),        pointer, intent(in)  :: px(:,:,:)
     real(pois_r),                 intent(out) :: buffer(:)
@@ -154,7 +149,7 @@ contains
   !! @param[out] buffer Buffer for transposing.
   subroutine transpose_x_to_z(this, px, pz, buffer)
 
-    class(t_transposer),          intent(in)  :: this
+    class(transposer_t),          intent(in)  :: this
     real(pois_r),        pointer, intent(in)  :: px(:,:,:)
     real(pois_r),        pointer, intent(in)  :: pz(:,:,:)
     real(pois_r),                 intent(out) :: buffer(:)
@@ -211,7 +206,7 @@ contains
   !! @param[out] buffer Buffer for transposing.
   subroutine transpose_x_to_y(this, px, py, buffer)
 
-    class(t_transposer),          intent(in)  :: this
+    class(transposer_t),          intent(in)  :: this
     real(pois_r),        pointer, intent(in)  :: px(:,:,:)
     real(pois_r),        pointer, intent(in)  :: py(:,:,:)
     real(pois_r),                 intent(out) :: buffer(:)
@@ -269,7 +264,7 @@ contains
   !! @param[out] buffer Buffer for transposing.
   subroutine transpose_y_to_x(this, py, px, buffer)
 
-    class(t_transposer),          intent(in)  :: this
+    class(transposer_t),          intent(in)  :: this
     real(pois_r),        pointer, intent(in)  :: py(:,:,:)
     real(pois_r),        pointer, intent(in)  :: px(:,:,:)
     real(pois_r),                 intent(out) :: buffer(:)
@@ -327,7 +322,7 @@ contains
   !! @param[out] buffer Buffer for transposing.
   subroutine transpose_y_to_z(this, py, pz, buffer)
 
-    class(t_transposer),          intent(in)  :: this
+    class(transposer_t),          intent(in)  :: this
     real(pois_r),        pointer, intent(in)  :: py(:,:,:)
     real(pois_r),        pointer, intent(in)  :: pz(:,:,:)
     real(pois_r),                 intent(out) :: buffer(:)
@@ -385,7 +380,7 @@ contains
   !! @param[out] buffer Buffer for transposing.
   subroutine transpose_z_to_y(this, pz, py, buffer)
 
-    class(t_transposer),          intent(in)  :: this
+    class(transposer_t),          intent(in)  :: this
     real(pois_r),        pointer, intent(in)  :: pz(:,:,:)
     real(pois_r),        pointer, intent(in)  :: py(:,:,:)
     real(pois_r),                 intent(out) :: buffer(:)
