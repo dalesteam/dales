@@ -1,7 +1,7 @@
 !> Adapter routines for connecting DALES host data to LCM-owned interfaces.
 #ifdef USE_LCM
 #if FIELD_PRECISION != 64
-#error "LCM Option A pointer attachment requires DALES FIELD_PRECISION=64"
+#error "LCM coupling currently requires DALES FIELD_PRECISION=64"
 #endif
 module modlcm_adapter
   use iso_fortran_env, only : real64
@@ -9,8 +9,8 @@ module modlcm_adapter
                                  lcm_init_config, lcm_init_grid,              &
                                  lcm_init_parallel, lcm_set_config,           &
                                  lcm_set_grid, lcm_set_parallel,              &
-                                 lcm_configure_runtime, lcm_attach_fields,    &
-                                 lcm_attach_thermodynamic_history, lcm_initialize, lcm_advance, &
+                                 lcm_configure_runtime, host_fields, lcm_set_field,    &
+                                 lcm_set_thermodynamic_history, lcm_initialize, lcm_advance, &
                                  lcm_pass_timer_routines
   use modboundary, only : lboundopen
   use modfields, only : u0, v0, w0, tmp0, dse0, qv0, qt0, presf, rhof, sv0, svm, whls
@@ -33,10 +33,10 @@ module modlcm_adapter
   type(lcm_grid_t), save :: lcm_grid
   type(lcm_parallel_t), save :: lcm_parallel
   type(lcm_config_t), save :: lcm_config
-  real(real64), allocatable, target, save :: lcm_static_energy(:,:,:)
-  real(real64), allocatable, target, save :: lcm_w(:,:,:)
-  real(real64), allocatable, target, save :: lcm_vapor_mixing_ratio(:,:,:)
-  real(real64), allocatable, target, save :: lcm_dry_air_density(:,:,:)
+  real(real64), allocatable, save :: lcm_static_energy(:,:,:)
+  real(real64), allocatable, save :: lcm_w(:,:,:)
+  real(real64), allocatable, save :: lcm_vapor_mixing_ratio(:,:,:)
+  real(real64), allocatable, save :: lcm_dry_air_density(:,:,:)
   integer, save :: i_t_prev, i_p_prev, i_qv_prev
 
 contains
@@ -94,21 +94,8 @@ contains
     if (lboundopen) call finish('modlcm_adapter', 'LCM history tracers require periodic scalar boundaries.')
     call update_lcm_atmosphere()
 
-    call lcm_attach_fields(                                             &
-      u=u0(2:i1+1, 2:j1, 1:kmax),                                       &
-      v=v0(2:i1, 2:j1+1, 1:kmax),                                       &
-      w=lcm_w,                                       &
-      static_energy=lcm_static_energy,                                   &
-      temperature=tmp0(2:i1, 2:j1, 1:kmax),                             &
-      qv=lcm_vapor_mixing_ratio(:,:,1:kmax),                            &
-      pressure=presf(1:kmax),                                           &
-      density=rhof(1:kmax),                                            &
-      dry_air_density=lcm_dry_air_density)
     call refresh_lcm_history()
-    call lcm_attach_thermodynamic_history( &
-      temperature=sv0(2:i1, 2:j1, 1:kmax, i_t_prev), &
-      pressure=sv0(2:i1, 2:j1, 1:kmax, i_p_prev), &
-      qv=sv0(2:i1, 2:j1, 1:kmax, i_qv_prev))
+    call copy_lcm_inputs()
     call lcm_initialize()
   end subroutine init_lcm
 
@@ -116,9 +103,27 @@ contains
     ! Called once after the final RK integration, boundaries and thermodynamics
     ! by lcm_microphysics; rdt is the full atmospheric timestep.
     call update_lcm_atmosphere()
+    call copy_lcm_inputs()
     call lcm_advance(real(rdt, kind=real64))
     call refresh_lcm_history()
   end subroutine advance_lcm_step
+
+  ! Copy current atmospheric fields and advected history into LCM-owned storage.
+  subroutine copy_lcm_inputs()
+    call lcm_set_field(host_fields%u, u0(2:i1+1, 2:j1, 1:kmax))
+    call lcm_set_field(host_fields%v, v0(2:i1, 2:j1+1, 1:kmax))
+    call lcm_set_field(host_fields%w, lcm_w)
+    call lcm_set_field(host_fields%static_energy, lcm_static_energy)
+    call lcm_set_field(host_fields%temperature, tmp0(2:i1, 2:j1, 1:kmax))
+    call lcm_set_field(host_fields%qv, lcm_vapor_mixing_ratio(:,:,1:kmax))
+    call lcm_set_field(host_fields%pressure, reshape(presf(1:kmax), [kmax,1,1]))
+    call lcm_set_field(host_fields%density, reshape(rhof(1:kmax), [kmax,1,1]))
+    call lcm_set_field(host_fields%dry_air_density, lcm_dry_air_density)
+    call lcm_set_thermodynamic_history( &
+      temperature=sv0(2:i1, 2:j1, 1:kmax, i_t_prev), &
+      pressure=sv0(2:i1, 2:j1, 1:kmax, i_p_prev), &
+      qv=sv0(2:i1, 2:j1, 1:kmax, i_qv_prev))
+  end subroutine copy_lcm_inputs
 
   subroutine refresh_lcm_history()
     integer :: k, n, tracer
