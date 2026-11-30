@@ -640,7 +640,7 @@ subroutine bulkmicro3
 
   ! update main prognostic variables by contribution from mphys processes
   ! ------------------------------------------------------------------
-  call untranspose_svs(svp_t,thlp_t,qtp_t,k_low,k_high)
+  call untranspose_svs(svp_t,thlp_t,qtp_t)
 
   ! microphysics statistics - just once per step
   ! ------------------------------------------------------------------
@@ -748,65 +748,37 @@ endsubroutine transpose_svs
 ! NOTE: this will be slow when the arrays are large,
 !       as we have a memory-bandwidth bottleneck
 ! ----------------------------------------------
-subroutine untranspose_svs(svp_t,thlp_t,qtp_t,k_low,k_high)
+subroutine untranspose_svs(svp_t,thlp_t,qtp_t)
   use modfields, only : svp,thlp,qtp
   use modglobal, only : i1,j1,k1
   implicit none
   real, intent(in) ::  svp_t(ncols,k1,i1+3,j1) &
                       ,thlp_t(k1,i1,j1)        &
                       ,qtp_t (k1,i1,j1)
-  integer, intent(in) :: k_low(ncols), k_high(ncols)
-
-  integer :: i,j,k,isv,ks,ke
+  integer :: i,j,k,isv
 
   ! We initialized svp_t from svp, so now we can replace the svp values.
-  ! To be a bit more efficient, go over the isv in pairs,
-  ! which should be the in_XX and iq_XX fields.
-
-  do isv=1,ncols,2 ! NOTE: ncols should be even!
-
-  ks = min(k_low(isv),k_low(isv+1))
-  ke = max(k_high(isv),k_high(isv+1))
-  if(ks.le.ke) then
-    do k=ks,ke
+  ! Column-local bounds cannot restrict other columns or their heat/moisture
+  ! exchange. Copy every interior tendency, including zeros and active endpoints.
+  do isv=1,ncols
+    do k=1,k1
     do j=2,j1
     do i=2,i1
-       svp(i,j,k,isv+0) = svp_t(isv+0,k,i,j)
-       svp(i,j,k,isv+1) = svp_t(isv+1,k,i,j)
+       svp(i,j,k,isv) = svp_t(isv,k,i,j)
     enddo ! j
     enddo ! i
-    if (ks.gt. 1) svp(:,:,1:ks ,isv:isv+1) = 0.
-    if (ke.lt.k1) svp(:,:,ke:k1,isv:isv+1) = 0.
     enddo ! k
-  else
-    svp(:,:,:,isv:isv+1) = 0.
-  endif
   enddo ! isv
 
   ! Add the microphysics tendencies to the total tendencies
-  ks = minval(k_low)
-  ke = maxval(k_high)
-  if (ks.le.ke) then
-    do j=1,j1
-    do i=2,i1 - 1,2 ! careful not to go out-of-array
-    do k=ks,ke
-      thlp(i+0,j,k) = thlp(i+0,j,k) + thlp_t(k,i+0,j)
-      thlp(i+1,j,k) = thlp(i+1,j,k) + thlp_t(k,i+1,j)
-
-      qtp (i+0,j,k) = qtp (i+0,j,k) + qtp_t (k,i+0,j)
-      qtp (i+1,j,k) = qtp (i+1,j,k) + qtp_t (k,i+1,j)
-    enddo ! k
-    enddo ! i
-
-    ! Do corner case i = i1 and i1 is odd
-    if (mod(i1,2) == 1) then
-      do k=ks,ke
-        thlp(i1,j,k) = thlp(i1,j,k) + thlp_t(k,i1,j)
-        qtp (i1,j,k) = qtp (i1,j,k) + qtp_t (k,i1,j)
-      enddo ! k
-    endif
-    enddo ! j
-  endif
+  do k=1,k1
+  do j=1,j1
+  do i=2,i1
+    thlp(i,j,k) = thlp(i,j,k) + thlp_t(k,i,j)
+    qtp (i,j,k) = qtp (i,j,k) + qtp_t (k,i,j)
+  enddo ! i
+  enddo ! j
+  enddo ! k
 endsubroutine untranspose_svs
 
 

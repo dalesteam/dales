@@ -94,11 +94,12 @@ contains
     real, intent(out)   :: thlpmcr_out,qtpmcr_out
     real, intent(out)   :: tend_out(ntends),statistics_out(nmphys)
 
+    ! Processes skipped in this cell must contribute zero to the diagnostics.
     if (l_statistics) then
-      allocate(statistics(nmphys))
+      allocate(statistics(nmphys), source=0.)
     endif
     if (l_tendencies) then
-      allocate(tend(ntends))
+      allocate(tend(ntends), source=0.)
     endif
 
     ! base variables
@@ -539,10 +540,13 @@ subroutine homfreez3
   ! calculate constants
   real, parameter :: expC_30 = exp(C_30_Cf02)
 
-  real :: dq_cl_hom = 0. !< homogeneous freezing of cloud water
+  real :: dq_cl_hom !< homogeneous freezing of cloud water
 
   ! inserting temperature values
   !  -- can be later adjusted to include the effect of chemicals in clouds
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dq_cl_hom = 0.
+
   tmpj = tmp0
 
   if (tmpj>tmp_lim1_Cf02) then
@@ -593,7 +597,10 @@ subroutine hetfreez3
   implicit none
 
   real :: J_het   ! freezing rate
-  real :: dq_cl_het = 0.   !< heterogeneou freezing of cloud water
+  real :: dq_cl_het   !< heterogeneou freezing of cloud water
+
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dq_cl_het = 0.
 
   if (l_sb_tlimhetfreeze) then
     J_het = A_het *exp( B_het*(T_3-max(tlimhetfreeze ,tmp0)) -1)
@@ -905,8 +912,12 @@ subroutine ice_aggr3
   real :: dif_D_10, x_minagg_ii, rem_cf_i
   real :: E_ab, E_stick, x_crit_ii
 
-  real :: dq_ci_col_iis = 0. !< self-collection of cloud ice
-  real :: dn_ci_col_iis = 0. !< self-collection of cloud ice
+  real :: dq_ci_col_iis !< self-collection of cloud ice
+  real :: dn_ci_col_iis !< self-collection of cloud ice
+
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dq_ci_col_iis = 0.
+  dn_ci_col_iis = 0.
 
   x_crit_ii   = (D_crit_ii/a_ci)**(1.0/b_ci)  ! TODO: this is a constant, precalculate
 
@@ -1005,10 +1016,13 @@ subroutine snow_self3
   real :: dlt_0aa, th_0aa
   real :: rem_cf_s, E_ab_s
   real :: E_stick
-  real :: dn_hs_col_sss = 0.  !< self-collection of snow
+  real :: dn_hs_col_sss  !< self-collection of snow
 
   ! adjusting coefficient
   ! prepare coefficient for remaining water number
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dn_hs_col_sss = 0.
+
   rem_cf_s = (1.0-rem_n_hs_min)/delt
   dlt_0aa = 2*dlt_s0 + dlt_s0s
   th_0aa = 2*th_s0 - th_s0s   ! from Seifert, 2002
@@ -1057,11 +1071,15 @@ subroutine coll_sis3
 
   real :: E_ab, E_stick, rem_cf_i
 
-  real :: dq_hsci_col   = 0.  !< collection s+i - trend in q_hs
-  real :: dn_ci_col_hs  = 0.  !< collection s+i - trend in n_ci
+  real :: dq_hsci_col  !< collection s+i - trend in q_hs
+  real :: dn_ci_col_hs  !< collection s+i - trend in n_ci
 
   ! adjusting coefficient
   ! prepare coefficient for remaining water number
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dq_hsci_col = 0.
+  dn_ci_col_hs = 0.
+
   rem_cf_i = (1.0-rem_n_ci_min)/delt
 
   ! calculating sticking efficiency
@@ -1124,11 +1142,15 @@ subroutine coll_gsg3
   implicit none
 
   real :: E_ab, E_stick, rem_cf_s
-  real :: dq_hghs_col  = 0.   !< collection g+s - trend in q_hg
-  real :: dn_hs_col_hg = 0.   !< collection g+s - trend in n_hs
+  real :: dq_hghs_col   !< collection g+s - trend in q_hg
+  real :: dn_hs_col_hg   !< collection g+s - trend in n_hs
 
   ! adjusting coefficient
   ! prepare coefficient for remaining water number
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dq_hghs_col = 0.
+  dn_hs_col_hg = 0.
+
   rem_cf_s = (1.0-rem_n_hs_min)/delt
 
   ! calculating sticking efficiency
@@ -1207,10 +1229,16 @@ subroutine coll_ici3
   real :: k_enhm
   real :: rem_cf
 
-  real :: dn_col_ici   = 0.
-  real :: dq_col_ici   = 0.
-  real :: dn_ci_eme_ic = 0.   !< number tendency enhanced melting of cloud ice by cloud water
-  real :: dq_ci_eme_ic = 0.   !< mass tendency enhanced melting of cloud ice by cloud water
+  real :: dn_col_ici
+  real :: dq_col_ici
+  real :: dn_ci_eme_ic   !< number tendency enhanced melting of cloud ice by cloud water
+  real :: dq_ci_eme_ic   !< mass tendency enhanced melting of cloud ice by cloud water
+
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dn_col_ici = 0.
+  dq_col_ici = 0.
+  dn_ci_eme_ic = 0.
+  dq_ci_eme_ic = 0.
 
   if( D_cl.gt.D_c_b ) then
     E_ab = E_i_m
@@ -1312,8 +1340,12 @@ subroutine coll_scs3
   real :: dif_D_10
   real :: k_enhm
   real :: dn_col_b, dq_col_a
-  real :: dn_hs_eme_sc = 0.   !< number tendency enhanced melting of snow by cloud water
-  real :: dq_hs_eme_sc = 0.   !< mass tendency enhanced melting of snow by cloud water
+  real :: dn_hs_eme_sc   !< number tendency enhanced melting of snow by cloud water
+  real :: dq_hs_eme_sc   !< mass tendency enhanced melting of snow by cloud water
+
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dn_hs_eme_sc = 0.
+  dq_hs_eme_sc = 0.
 
   if( D_cl.gt.D_c_b ) then
     E_ab = E_s_m
@@ -1462,10 +1494,14 @@ subroutine coll_gcg3
   real :: k_enhm
   real :: rem_cf
   real :: dn_col_b, dq_col_a
-  real :: dn_hg_eme_gc = 0.  !< number tendency enhanced melting of graupel
-  real :: dq_hg_eme_gc = 0.  !< mass tendency enhanced melting of graupel
+  real :: dn_hg_eme_gc  !< number tendency enhanced melting of graupel
+  real :: dq_hg_eme_gc  !< mass tendency enhanced melting of graupel
 
   ! collision efficiency
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dn_hg_eme_gc = 0.
+  dq_hg_eme_gc = 0.
+
   if( D_cl.gt.D_c_b ) then
     E_ab = E_g_m
   else
@@ -1596,9 +1632,14 @@ subroutine coll_grg3
   real :: rem_cf
   real :: dn_col_b, dq_col_a
 
-  real :: dn_hr_rime_hg = 0.
-  real :: dn_hg_eme_gr  = 0.   !< number tendency enhanced melting of graupel by rain
-  real :: dq_hg_eme_gr  = 0.   !< mass tendency enhanced melting of graupel by rain
+  real :: dn_hr_rime_hg
+  real :: dn_hg_eme_gr   !< number tendency enhanced melting of graupel by rain
+  real :: dq_hg_eme_gr   !< mass tendency enhanced melting of graupel by rain
+
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dn_hr_rime_hg = 0.
+  dn_hg_eme_gr = 0.
+  dq_hg_eme_gr = 0.
 
   E_ab =  E_er_m
 
@@ -1718,10 +1759,14 @@ subroutine rainhetfreez3
   implicit none
 
   real :: J_het
-  real :: dq_hr_het = 0. !< heterogeneou freezing of raindrops
-  real :: dn_hr_het = 0. !< heterogeneou freezing of raindrops
+  real :: dq_hr_het !< heterogeneou freezing of raindrops
+  real :: dn_hr_het !< heterogeneou freezing of raindrops
 
   ! maybe only for temperatures below T_3 ?
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dq_hr_het = 0.
+  dn_hr_het = 0.
+
   if (l_sb_tlimhetfreeze) then
     J_het = A_het *exp( B_het*(T_3-max(tlimhetfreeze ,tmp0)) -1)
   else
@@ -1768,13 +1813,19 @@ subroutine coll_rig3
   real :: rem_ci_cf,rem_hr_cf,k_enhm
   real :: E_ab, dn_col_b, dq_col_a, dq_col_b
 
-  real :: dn_ci_col_ri  = 0.  !< ice number loss from riming of ice+rain->gr
-  real :: dn_hr_col_ri  = 0.  !< rain number loss from riming of ice+rain->gr
-  real :: dn_ci_eme_ri  = 0.  !< number tendency enhanced melting of cloud ice by rain
-  real :: dq_ci_eme_ri  = 0.  !< mass tendency enhanced melting of cloud ice  by rain
+  real :: dn_ci_col_ri  !< ice number loss from riming of ice+rain->gr
+  real :: dn_hr_col_ri  !< rain number loss from riming of ice+rain->gr
+  real :: dn_ci_eme_ri  !< number tendency enhanced melting of cloud ice by rain
+  real :: dq_ci_eme_ri  !< mass tendency enhanced melting of cloud ice  by rain
 
   ! setting up extra coefficients
   ! remain coefficients
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dn_ci_col_ri = 0.
+  dn_hr_col_ri = 0.
+  dn_ci_eme_ri = 0.
+  dq_ci_eme_ri = 0.
+
   rem_ci_cf = (1.0-rem_n_ci_min)/delt
   rem_hr_cf = (1.0-rem_n_hr_min)/delt
 
@@ -1893,10 +1944,16 @@ subroutine coll_rsg3
   real :: rem_cf, k_enhm
   real :: E_ab, dn_col_b, dq_col_a, dq_col_b
 
-  real :: dn_hr_col_rs  = 0. !< snow loss from riming of ice+snow->gr
-  real :: dn_hs_col_rs  = 0. !< snow number loss from riming of ice+snow->gr
-  real :: dn_hs_eme_rs  = 0. !< number tendency enhanced melting of snow by rain
-  real :: dq_hs_eme_rs  = 0. !< mass tendency enhanced melting of snow by rain
+  real :: dn_hr_col_rs !< snow loss from riming of ice+snow->gr
+  real :: dn_hs_col_rs !< snow number loss from riming of ice+snow->gr
+  real :: dn_hs_eme_rs !< number tendency enhanced melting of snow by rain
+  real :: dq_hs_eme_rs !< mass tendency enhanced melting of snow by rain
+
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dn_hr_col_rs = 0.
+  dn_hs_col_rs = 0.
+  dn_hs_eme_rs = 0.
+  dq_hs_eme_rs = 0.
 
   dn_col_b = 0.0
   dq_col_a = 0.0
@@ -2011,8 +2068,12 @@ subroutine ice_multi3
   implicit none
 
   real :: dq_ci_spl, dn_ci_spl, dq_hg_temp
-  real :: dn_ci_mul = 0.  !< ice multiplication
-  real :: dq_ci_mul = 0.  !< ice multiplication
+  real :: dn_ci_mul  !< ice multiplication
+  real :: dq_ci_mul  !< ice multiplication
+
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dn_ci_mul = 0.
+  dq_ci_mul = 0.
 
   dq_hg_temp = 0.0
   dq_ci_spl  = 0.0
@@ -2093,12 +2154,18 @@ subroutine conv_partial3
 
   real :: rem_ci_cf, rem_hs_cf
 
-  real :: dq_ci_cv = 0. !< partial conversion ice -> graupel
-  real :: dn_ci_cv = 0.
-  real :: dq_hs_cv = 0. !< partial conversion snow-> graupel
-  real :: dn_hs_cv = 0.
+  real :: dq_ci_cv !< partial conversion ice -> graupel
+  real :: dn_ci_cv
+  real :: dq_hs_cv !< partial conversion snow-> graupel
+  real :: dn_hs_cv
 
   ! remain coefficients
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dq_ci_cv = 0.
+  dn_ci_cv = 0.
+  dq_hs_cv = 0.
+  dn_hs_cv = 0.
+
   rem_ci_cf = (1.0-rem_n_min_cv)/delt
   rem_hs_cf = (1.0-rem_n_min_cv)/delt
 
@@ -2196,24 +2263,38 @@ subroutine evapmelting3
   use modglobal, only : rlv
   implicit none
 
-  real :: dn_ci_me = 0.   !< number tendency melting of cloud ice
-  real :: dq_ci_me = 0.   !< mass tendency melting of cloud ice
-  real :: dn_hs_me = 0.   !< number tendency melting of snow
-  real :: dq_hs_me = 0.   !< mass tendency melting of snow
-  real :: dn_hg_me = 0.   !< number tendency melting of graupel
-  real :: dq_hg_me = 0.   !< mass tendency melting of graupel
-  real :: dn_ci_ev = 0.   !< number tendency evaporation of cloud ice
-  real :: dq_ci_ev = 0.   !< mass tendency evaporation of cloud ice
-  real :: dn_hs_ev = 0.   !< number tendency evaporation of snow
-  real :: dq_hs_ev = 0.   !< mass tendency evaporation of snow
-  real :: dn_hg_ev = 0.   !< number tendency evaporation of graupel
-  real :: dq_hg_ev = 0.   !< mass tendency evaporation of graupel
+  real :: dn_ci_me   !< number tendency melting of cloud ice
+  real :: dq_ci_me   !< mass tendency melting of cloud ice
+  real :: dn_hs_me   !< number tendency melting of snow
+  real :: dq_hs_me   !< mass tendency melting of snow
+  real :: dn_hg_me   !< number tendency melting of graupel
+  real :: dq_hg_me   !< mass tendency melting of graupel
+  real :: dn_ci_ev   !< number tendency evaporation of cloud ice
+  real :: dq_ci_ev   !< mass tendency evaporation of cloud ice
+  real :: dn_hs_ev   !< number tendency evaporation of snow
+  real :: dq_hs_ev   !< mass tendency evaporation of snow
+  real :: dn_hg_ev   !< number tendency evaporation of graupel
+  real :: dq_hg_ev   !< mass tendency evaporation of graupel
 
   ! ------------------------------------
   ! calling separate melting processes
   ! ------------------------------------
 
   ! ice
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dn_ci_me = 0.
+  dq_ci_me = 0.
+  dn_hs_me = 0.
+  dq_hs_me = 0.
+  dn_hg_me = 0.
+  dq_hg_me = 0.
+  dn_ci_ev = 0.
+  dq_ci_ev = 0.
+  dn_hs_ev = 0.
+  dq_hs_ev = 0.
+  dn_hg_ev = 0.
+  dq_hg_ev = 0.
+
   if (q_ci.gt.qicemin) then
     call sb_evmelt3(aven_0i,aven_1i,bven_0i,bven_1i,x_ci_bmin        &
                    ,n_ci,n_cip,n_cim,q_ci,q_cip,q_cim                &
@@ -2313,8 +2394,12 @@ subroutine autoconversion3
 
   real :: rem_cf
   real :: tau, phi, nuc
-  real :: dq_hr_au = 0.   !< change in mass of raindrops due to autoconversion
-  real :: dn_hr_au = 0.   !< change in number of raindrops due to autoconversion
+  real :: dq_hr_au   !< change in mass of raindrops due to autoconversion
+  real :: dn_hr_au   !< change in number of raindrops due to autoconversion
+
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dq_hr_au = 0.
+  dn_hr_au = 0.
 
   if (l_sb) then
     !
@@ -2448,9 +2533,14 @@ subroutine accretion3
 
   real :: phi, Dvrf, tau
   real :: rem_cf
-  real :: dq_hr_ac = 0.
-  real :: dn_hr_br = 0.
-  real :: dn_hr_sc = 0.
+  real :: dq_hr_ac
+  real :: dn_hr_br
+  real :: dn_hr_sc
+
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dq_hr_ac = 0.
+  dn_hr_br = 0.
+  dn_hr_sc = 0.
 
   if (l_sb) then
 
@@ -2594,10 +2684,14 @@ subroutine evap_rain3
          ,nrex  & ! Reynolds number N_re(xr)
          ,x_hrf   ! full x_hr without bounds
 
-  real :: dq_hr_ev = 0.
-  real :: dn_hr_ev = 0.
+  real :: dq_hr_ev
+  real :: dn_hr_ev
 
   ! adjusting the calculation for saturation
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dq_hr_ev = 0.
+  dn_hr_ev = 0.
+
   S = min(0.,((qt0-q_cl)/qvsl- 1.0))
   G = (rv * tmp0) / (Dv*esl) &
     + rlv/(Kt*tmp0)*(rlv/(rv*tmp0) -1.)
@@ -2668,12 +2762,16 @@ subroutine satadj3
   implicit none
 
   real :: n_bmax, cogr_max, ql_res
-  real :: dq_cl_sa = 0.  !< saturation adjustment
-  real :: dn_cl_sa = 0.  !< change in n_cl due to saturation adjustment
+  real :: dq_cl_sa  !< saturation adjustment
+  real :: dn_cl_sa  !< change in n_cl due to saturation adjustment
 
   ! NOTE: threshold for adjustment might be lower then threshold for cloud computations, obviously.
   ! The reason is that we want to perform saturation adjustment even for newly nucleated clouds.
   ! However for shorter timesteps (~0.1 s), we should consider a different approach (future plans)
+  ! Reset per-cell work variables; declaration initialization would imply SAVE.
+  dq_cl_sa = 0.
+  dn_cl_sa = 0.
+
   if (n_clm + n_clp*delt .gt. 0.0) return
 
   if (l_sb_all_or) then
