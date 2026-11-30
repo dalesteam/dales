@@ -41,7 +41,7 @@ subroutine column_processes(sv0, svp, thlpmcr, qtpmcr, &
 
   real, intent(inout), dimension(k1)        :: thlpmcr, qtpmcr
   real, intent(out)                         :: precep_hr, precep_ci, precep_hs, precep_hg
-  real, intent(out),   dimension(ntends,k1) :: tend
+  real, intent(inout), dimension(ntends,k1) :: tend
 
   ! sedimentation
   ! -----------------------------------------------------------------
@@ -78,7 +78,7 @@ subroutine nucleation3(qt0, qvsl, w0, q_cl, q_clp, n_cl, n_clp, n_cc, statistics
   real, intent(in)    :: qt0(k1), qvsl(k1), w0(k1)
   real, intent(in)    :: q_cl(k1), n_cl(k1), n_cc(k1)
   real, intent(inout) :: q_clp(k1), n_clp(k1)
-  real, intent(out)   :: tend(ntends, k1)
+  real, intent(inout) :: tend(ntends, k1)
   real, intent(inout) :: statistics(nmphys,k1)
 
   real    :: dn_cl_nu(k1)  !< droplet nucleation rate
@@ -303,7 +303,7 @@ subroutine sedim_rain3(q_hr, n_hr, q_hrp, n_hrp, precep_hr, tend)
   real, intent(in)     :: q_hr(k1), n_hr(k1)
   real, intent(inout)  :: q_hrp(k1), n_hrp(k1)
   real, intent(out)    :: precep_hr
-  real, intent(out)    :: tend(ntends, k1)
+  real, intent(inout)  :: tend(ntends, k1)
 
   integer :: k,jn,n_spl
   integer :: k_low1,k_high1  & ! Boundaries for the first k loop
@@ -467,7 +467,7 @@ subroutine sedim_snow3(q_hs, n_hs, q_hsp, n_hsp, precep_hs, tend)
   real, intent(in)    :: q_hs(k1), n_hs(k1)
   real, intent(inout) :: q_hsp(k1), n_hsp(k1)
   real, intent(out)   :: precep_hs
-  real, intent(out)   :: tend(ntends, k1)
+  real, intent(inout) :: tend(ntends, k1)
 
   integer :: k,jn,n_spl
   integer :: k_low1,k_high1  & ! Boundaries for the first k loop
@@ -558,7 +558,7 @@ subroutine sedim_graupel3(q_hg, n_hg, q_hgp, n_hgp, precep_hg, tend)
   real, intent(in)    :: q_hg(k1), n_hg(k1)
   real, intent(inout) :: q_hgp(k1), n_hgp(k1)
   real, intent(out)   :: precep_hg
-  real, intent(out)   :: tend(ntends, k1)
+  real, intent(inout) :: tend(ntends, k1)
 
   integer :: k,jn,n_spl
   integer :: k_low1,k_high1  & ! Boundaries for the first k loop
@@ -648,7 +648,7 @@ subroutine sedim_ice3(q_ci, n_ci, q_cip, n_cip, precep_ci, tend)
   real, intent(in)    :: q_ci(k1), n_ci(k1)
   real, intent(inout) :: q_cip(k1), n_cip(k1)
   real, intent(out)   :: precep_ci
-  real, intent(out)   :: tend(ntends, k1)
+  real, intent(inout) :: tend(ntends, k1)
 
   integer :: k,jn,n_spl
   integer :: k_low1,k_high1  & ! Boundaries for the first k loop
@@ -740,7 +740,7 @@ subroutine sedim_cl3(q_cl, n_cl, q_clp, n_clp, n_ccp, qtpmcr, thlpmcr, tend)
   real, intent(in)    :: q_cl(k1), n_cl(k1)
   real, intent(inout) :: q_clp(k1), n_clp(k1), n_ccp(k1)
   real, intent(inout) :: qtpmcr(k1), thlpmcr(k1)
-  real, intent(out)   :: tend(ntends, k1)
+  real, intent(inout) :: tend(ntends, k1)
 
   integer :: k, jn, n_spl
   integer :: k_low1,k_high1  & ! Boundaries for the first k loop
