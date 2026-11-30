@@ -12,8 +12,9 @@ module modlcm_adapter
                                  lcm_configure_runtime, host_fields, lcm_set_field,    &
                                  lcm_set_thermodynamic_history, lcm_initialize, lcm_advance, &
                                  lcm_pass_timer_routines
+  use lcm_parameters, only : lcm_gravity => gravity, lcm_cp => specific_heat_dry_air
   use modboundary, only : lboundopen
-  use modfields, only : u0, v0, w0, tmp0, dse0, qv0, qt0, presf, rhof, sv0, svm, whls
+  use modfields, only : u0, v0, w0, dse0, qv0, qt0, presf, rhof, sv0, svm, whls
   use modglobal, only : imax, jmax, kmax, itot, jtot, i1, j1, k1, &
                         ih, jh, kh, dx, dy, dzf, zf, zh, rdt, cp, lopenbc, lwarmstart, iadv_sv, iadv_null, nsv
   use modlcm_namelist, only : lcm_apply_namelist_config
@@ -129,9 +130,13 @@ contains
     integer :: history_tracers(3)
 
     ! The saved atmosphere is the starting state for the next RK timestep.
-    sv0(2:i1, 2:j1, 1:k1, i_t_prev) = tmp0(2:i1, 2:j1, 1:k1)
     sv0(2:i1, 2:j1, 1:k1, i_qv_prev) = lcm_vapor_mixing_ratio
     do k = 1, k1
+      ! Seed history from dry static energy with the same height correction
+      ! as LCM's current temperature, including the top scalar boundary level.
+      sv0(2:i1, 2:j1, k, i_t_prev) = &
+        real(dse0(2:i1, 2:j1, k), real64) / real(cp, real64) &
+        - lcm_gravity / lcm_cp * real(zf(k), real64)
       sv0(2:i1, 2:j1, k, i_p_prev) = presf(k)
     end do
     history_tracers = [i_t_prev, i_p_prev, i_qv_prev]
