@@ -116,8 +116,8 @@ contains
     call lcm_set_field(host_fields%w, lcm_w)
     call lcm_set_field(host_fields%static_energy, lcm_static_energy)
     call lcm_set_field(host_fields%qv, lcm_vapor_mixing_ratio(:,:,1:kmax))
-    call lcm_set_field(host_fields%pressure, reshape(presf(1:kmax), [kmax,1,1]))
-    call lcm_set_field(host_fields%density, reshape(rhof(1:kmax), [kmax,1,1]))
+    call lcm_set_field(host_fields%pressure, reshape(presf(1:kmax), [1,1,kmax]))
+    call lcm_set_field(host_fields%density, reshape(rhof(1:kmax), [1,1,kmax]))
     call lcm_set_field(host_fields%dry_air_density, lcm_dry_air_density)
     call lcm_set_thermodynamic_history( &
       temperature=sv0(2:i1, 2:j1, 1:kmax, i_t_prev), &
