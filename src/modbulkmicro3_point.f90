@@ -603,9 +603,9 @@ subroutine hetfreez3
   dq_cl_het = 0.
 
   if (l_sb_tlimhetfreeze) then
-    J_het = A_het *exp( B_het*(T_3-max(tlimhetfreeze ,tmp0)) -1)
+    J_het = A_het * (exp( B_het*(T_3-max(tlimhetfreeze ,tmp0)))-1)
   else
-    J_het = A_het *exp( B_het*(T_3-tmp0) -1)
+    J_het = A_het * (exp( B_het*(T_3-tmp0))-1)
   end if
 
   dn_cl_het = -c_mmt_1cl * n_cl * x_cl * J_het
