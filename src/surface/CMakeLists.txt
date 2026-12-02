@@ -8,6 +8,7 @@ list(
   ${CMAKE_CURRENT_SOURCE_DIR}/modslurb_energybalance.f90
   ${CMAKE_CURRENT_SOURCE_DIR}/modslurb_radiationmodel.f90
   ${CMAKE_CURRENT_SOURCE_DIR}/modslurbdata.f90
+  ${CMAKE_CURRENT_SOURCE_DIR}/modslurbcrosssection.f90
   ${CMAKE_CURRENT_SOURCE_DIR}/modslurbhelpers.f90
   ${CMAKE_CURRENT_SOURCE_DIR}/modslurbresistance_stability.f90
   ${CMAKE_CURRENT_SOURCE_DIR}/modsurface.f90
