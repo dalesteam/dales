@@ -11,7 +11,7 @@ macro( dales_check_zstandard )
         use netcdf
         implicit none
         integer :: ncid, dimid, varid, istat
-        istat = nf90_create('${TMPDIR}/test.nc', NF90_CLOBBER, ncid)
+        istat = nf90_create('${TMPDIR}/test.nc', ior(NF90_NETCDF4,NF90_CLOBBER), ncid)
         istat = nf90_def_dim(ncid, 'x', 1, dimid)
         istat = nf90_def_var(ncid, 'y', NF90_INT, [dimid], varid)
         istat = nf90_def_var_zstandard(ncid, varid, 4)
@@ -23,7 +23,7 @@ macro( dales_check_zstandard )
   ecbuild_try_run( EXITCODE COMPILED
                    ${TMPDIR} "${TMPDIR}/test_zstd.f90"
                    CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${NetCDF_Fortran_INCLUDE_DIR}"
-                   LINK_LIBRARIES ${NetCDF_Fortran_LIBRARY}
+                   LINK_LIBRARIES netcdff
   )
 
   if( ${COMPILED} )
