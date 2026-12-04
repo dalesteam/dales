@@ -22,7 +22,12 @@ module modcrosssection
   use modlogging,   only: nnml_output, finish, warning
   use modglobal,         only: longint, kmax, nsv, cu, cv, itot, jtot, imax, &
                                jmax, kmax, i1, j1, ifnamopt, dtav_glob, &
-                               rk3step, checknamelisterror, dx, dy, zf, x0, y0, output_prefix
+                               rk3step, checknamelisterror, dx, dy, zf, x0, y0, output_prefix, &
+                               xt_global, yt_global, &
+                               global_to_local_coordinate, &
+                               coordinate_axis_x, coordinate_axis_y, coordinate_index_interior, &
+                               crosssection_xy, crosssection_xz, crosssection_yz
+  use modstat_nc,        only: crosssection_dimensions, get_grid_dimension_codes
   use modtracers,        only: tracer_prop
   use modnetcdf_file_t,  only: cross_section_file_t
   use modstat_nc_files,  only: add_output_file, is_sampling_timestep
@@ -79,7 +84,7 @@ contains
     integer :: ierr
 
     namelist /NAMCROSSSECTION/ lcross, dtav, crossheight, crossplane, &
-                               crossortho, lxy, lxz, lyz
+                   crossortho, lxy, lxz, lyz
 
     crossheight(1) = 2
     crossheight(2:100) = -999
@@ -116,10 +121,15 @@ contains
 
     integer          :: k, n, ifile
     integer, allocatable :: crossplane_j_all(:), crossortho_i_all(:)
+    integer, allocatable :: crossplane_class(:), crossortho_class(:)
     real(field_r)    :: loc
     character(len=4) :: cloc
+    character(len=4) :: u_dims, v_dims, w_dims, scalar_dims
+    character(len=4) :: u_grid, v_grid, w_grid, scalar_grid
 
     if (.not. lcross) return
+
+    call get_grid_dimension_codes(u_grid, v_grid, w_grid, scalar_grid)
 
     if (any(crossheight > kmax) .or. any(crossplane > jtot + 1) &
         .or. any(crossortho > itot + 1)) then
@@ -132,28 +142,17 @@ contains
       end if
     end do
 
-    ! crossplane / crossortho: 1-indexed global output-cell numbers
-    ! (range 1..jtot / 1..itot).
-    !
-    ! crossplane_j_all / crossortho_i_all: 2-indexed local model-array indices
-    ! may be < 2 or > j1/i1 for cells not owned by this rank.
-    ! Index 1 = halo, index 2 = first physical cell.
-    ! Conversion: local = global - myidy*jmax + 1
-    !
-    ! crossplane_local / crossortho_local: 2-indexed arrays containing
-    ! only the entries that are on this rank
-    ! (2 <= local <= j1/i1).
-
     allocate(crossplane_j_all(size(crossplane)), crossortho_i_all(size(crossortho)))
-    crossplane_j_all = crossplane - myidy * jmax + 1  ! 2-indexed, all entries
-    crossortho_i_all = crossortho - myidx * imax + 1  ! 2-indexed, all entries
-
+    allocate(crossplane_class(size(crossplane)), crossortho_class(size(crossortho)))
+    ! class tells us if cross is in interior, ghost or outside.
     do k = 1, size(crossplane)
-      if (crossplane_j_all(k) >= 2 .and. crossplane_j_all(k) <= j1) nxz = nxz + 1
+      crossplane_j_all(k) = global_to_local_coordinate(crossplane(k), coordinate_axis_y, crossplane_class(k))
+      if (crossplane_class(k) == coordinate_index_interior) nxz = nxz + 1
     end do
 
     do k = 1, size(crossortho)
-      if (crossortho_i_all(k) >= 2 .and. crossortho_i_all(k) <= i1) nyz = nyz + 1
+      crossortho_i_all(k) = global_to_local_coordinate(crossortho(k), coordinate_axis_x, crossortho_class(k))
+      if (crossortho_class(k) == coordinate_index_interior) nyz = nyz + 1
     end do
 
     ! XY cross sections
@@ -173,18 +172,20 @@ contains
     end do
 
     do ifile = 1, nxy
-      call xy_files(ifile)%add_var('u',    'xy crosssection of the west-east velocity',                'm/s',     'mt0t')
-      call xy_files(ifile)%add_var('v',    'xy crosssection of the south-north velocity',              'm/s',     'tm0t')
-      call xy_files(ifile)%add_var('w',    'xy crosssection of the vertical velocity',                 'm/s',     'tt0t')
-      call xy_files(ifile)%add_var('thl',  'xy crossection of the liquid water potential temperature', 'K',       'tt0t')
-      call xy_files(ifile)%add_var('thv',  'xy crosssection of the virtual potential temperature',     'K',       'tt0t')
-      call xy_files(ifile)%add_var('qt',   'xy crosssection of the total water specific humidity',     'kg/kg',   'tt0t')
-      call xy_files(ifile)%add_var('ql',   'xy crosssection of the liquid water specific humidity',    'kg/kg',   'tt0t')
+      call crosssection_dimensions(crosssection_xy, u_dims, v_dims, w_dims, scalar_dims)
+      call xy_files(ifile)%add_var('u',    'xy crosssection of the west-east velocity',                 'm/s',     u_dims, index_dim=u_grid)
+      call xy_files(ifile)%add_var('v',    'xy crosssection of the south-north velocity',               'm/s',     v_dims, index_dim=v_grid)
+      call xy_files(ifile)%add_var('w',    'xy crosssection of the vertical velocity',                  'm/s',     w_dims, index_dim=w_grid)
+      call xy_files(ifile)%add_var('thl',  'xy crosssection of the liquid water potential temperature', 'K',       scalar_dims)
+      call xy_files(ifile)%add_var('thv',  'xy crosssection of the virtual potential temperature',      'K',       scalar_dims)
+      call xy_files(ifile)%add_var('qt',   'xy crosssection of the total water specific humidity',      'kg/kg',   scalar_dims)
+      call xy_files(ifile)%add_var('ql',   'xy crosssection of the liquid water specific humidity',     'kg/kg',   scalar_dims)
       do n = 1, nsv
-        call xy_files(ifile)%add_var(trim(tracer_prop(n)%tracname), trim(tracer_prop(n)%traclong), trim(tracer_prop(n)%unit), 'tt0t')
+        call xy_files(ifile)%add_var(trim(tracer_prop(n)%tracname), &
+                                     trim(tracer_prop(n)%traclong), trim(tracer_prop(n)%unit), scalar_dims)
       end do
-      call xy_files(ifile)%add_var('buoy', 'xy crosssection of the buoyancy',                          'K',       'tt0t')
-      call xy_files(ifile)%add_var('e120', 'xy crosssection of the sqrt(turbulent kinetic energy',     'm^2/s^2', 'tt0t')
+      call xy_files(ifile)%add_var('buoy', 'xy crosssection of the buoyancy',                           'K',       scalar_dims)
+      call xy_files(ifile)%add_var('e120', 'xy crosssection of the sqrt(turbulent kinetic energy',      'm^2/s^2', scalar_dims)
     end do
 
     ! XZ cross sections
@@ -193,11 +194,11 @@ contains
 
     ifile = 0
     do k = 1, size(crossplane)
-      if (crossplane_j_all(k) >= 2 .and. crossplane_j_all(k) <= j1) then
+      if (crossplane_class(k) == coordinate_index_interior) then
         ifile = ifile + 1
         crossplane_local(ifile) = crossplane_j_all(k)  ! 2-indexed; used by wrtvert
         write(cloc, '(i4.4)') crossplane(k)  ! 1-indexed global number
-        loc = y0 + dy * (crossplane(k) - 1) + 0.5_field_r * dy  ! cell centre
+        loc = yt_global(crossplane(k))
         xz_files(ifile) = cross_section_file_t(trim(output_prefix)//'crossxz.'//cloc, nx=itot, &
                                                nz=kmax, loc=loc, lgpu=.true.)
         call add_output_file(xz_files(ifile), dtav, xz_file_ids(ifile))
@@ -205,18 +206,20 @@ contains
     end do
 
     do ifile = 1, nxz
-      call xz_files(ifile)%add_var('u',    'xz crosssection of the west-east velocity',                'm/s',     'm0tt')
-      call xz_files(ifile)%add_var('v',    'xz crosssection of the south-north velocity',              'm/s',     't0tt')
-      call xz_files(ifile)%add_var('w',    'xz crosssection of the vertical velocity',                 'm/s',     't0mt')
-      call xz_files(ifile)%add_var('thl',  'xz crossection of the liquid water potential temperature', 'K',       't0tt')
-      call xz_files(ifile)%add_var('thv',  'xz crosssection of the virtual potential temperature',     'K',       't0tt')
-      call xz_files(ifile)%add_var('qt',   'xz crosssection of the total water specific humidity',     'kg/kg',   't0tt')
-      call xz_files(ifile)%add_var('ql',   'xz crosssection of the liquid water specific humidity',    'kg/kg',   't0tt')
+      call crosssection_dimensions(crosssection_xz, u_dims, v_dims, w_dims, scalar_dims)
+      call xz_files(ifile)%add_var('u',    'xz crosssection of the west-east velocity',                 'm/s',     u_dims, index_dim=u_grid)
+      call xz_files(ifile)%add_var('v',    'xz crosssection of the south-north velocity',               'm/s',     v_dims, index_dim=v_grid)
+      call xz_files(ifile)%add_var('w',    'xz crosssection of the vertical velocity',                  'm/s',     w_dims, index_dim=w_grid)
+      call xz_files(ifile)%add_var('thl',  'xz crosssection of the liquid water potential temperature', 'K',       scalar_dims)
+      call xz_files(ifile)%add_var('thv',  'xz crosssection of the virtual potential temperature',      'K',       scalar_dims)
+      call xz_files(ifile)%add_var('qt',   'xz crosssection of the total water specific humidity',      'kg/kg',   scalar_dims)
+      call xz_files(ifile)%add_var('ql',   'xz crosssection of the liquid water specific humidity',     'kg/kg',   scalar_dims)
       do n = 1, nsv
-        call xz_files(ifile)%add_var(trim(tracer_prop(n)%tracname), trim(tracer_prop(n)%traclong), trim(tracer_prop(n)%unit), 't0tt')
+        call xz_files(ifile)%add_var(trim(tracer_prop(n)%tracname), &
+                                     trim(tracer_prop(n)%traclong), trim(tracer_prop(n)%unit), scalar_dims)
       end do
-      call xz_files(ifile)%add_var('buoy', 'xz crosssection of the buoyancy',                          'K',       't0tt')
-      call xz_files(ifile)%add_var('e120', 'xz crosssection of the sqrt(turbulent kinetic energy',     'm^2/s^2', 't0tt')
+      call xz_files(ifile)%add_var('buoy', 'xz crosssection of the buoyancy',                           'K',       scalar_dims)
+      call xz_files(ifile)%add_var('e120', 'xz crosssection of the sqrt(turbulent kinetic energy',      'm^2/s^2', scalar_dims)
     end do
 
     ! YZ cross sections
@@ -225,11 +228,11 @@ contains
 
     ifile = 0
     do k = 1, size(crossortho)
-      if (crossortho_i_all(k) >= 2 .and. crossortho_i_all(k) <= i1) then
+      if (crossortho_class(k) == coordinate_index_interior) then
         ifile = ifile + 1
         crossortho_local(ifile) = crossortho_i_all(k)  ! 2-indexed; used by wrtorth
         write(cloc, '(i4.4)') crossortho(k)  ! 1-indexed global number
-        loc = x0 + dx * (crossortho(k) - 1) + 0.5_field_r * dx  ! cell centre
+        loc = xt_global(crossortho(k))
         yz_files(ifile) = cross_section_file_t(trim(output_prefix)//'crossyz.'//cloc, ny=jtot, &
                                                nz=kmax, loc=loc, lgpu=.true.)
         call add_output_file(yz_files(ifile), dtav, yz_file_ids(ifile))
@@ -237,18 +240,20 @@ contains
     end do
 
     do ifile = 1, nyz
-      call yz_files(ifile)%add_var('u',    'yz crosssection of the west-east velocity',                'm/s',     '0ttt')
-      call yz_files(ifile)%add_var('v',    'yz crosssection of the south-north velocity',              'm/s',     '0mtt')
-      call yz_files(ifile)%add_var('w',    'yz crosssection of the vertical velocity',                 'm/s',     '0tmt')
-      call yz_files(ifile)%add_var('thl',  'yz crossection of the liquid water potential temperature', 'K',       '0ttt')
-      call yz_files(ifile)%add_var('thv',  'yz crosssection of the virtual potential temperature',     'K',       '0ttt')
-      call yz_files(ifile)%add_var('qt',   'yz crosssection of the total water specific humidity',     'kg/kg',   '0ttt')
-      call yz_files(ifile)%add_var('ql',   'yz crosssection of the liquid water specific humidity',    'kg/kg',   '0ttt')
+      call crosssection_dimensions(crosssection_yz, u_dims, v_dims, w_dims, scalar_dims)
+      call yz_files(ifile)%add_var('u',    'yz crosssection of the west-east velocity',                 'm/s',     u_dims, index_dim=u_grid)
+      call yz_files(ifile)%add_var('v',    'yz crosssection of the south-north velocity',               'm/s',     v_dims, index_dim=v_grid)
+      call yz_files(ifile)%add_var('w',    'yz crosssection of the vertical velocity',                  'm/s',     w_dims, index_dim=w_grid)
+      call yz_files(ifile)%add_var('thl',  'yz crosssection of the liquid water potential temperature', 'K',       scalar_dims)
+      call yz_files(ifile)%add_var('thv',  'yz crosssection of the virtual potential temperature',      'K',       scalar_dims)
+      call yz_files(ifile)%add_var('qt',   'yz crosssection of the total water specific humidity',      'kg/kg',   scalar_dims)
+      call yz_files(ifile)%add_var('ql',   'yz crosssection of the liquid water specific humidity',     'kg/kg',   scalar_dims)
       do n = 1, nsv
-        call yz_files(ifile)%add_var(trim(tracer_prop(n)%tracname), trim(tracer_prop(n)%traclong), trim(tracer_prop(n)%unit), '0ttt')
+        call yz_files(ifile)%add_var(trim(tracer_prop(n)%tracname), &
+                                     trim(tracer_prop(n)%traclong), trim(tracer_prop(n)%unit), scalar_dims)
       end do
-      call yz_files(ifile)%add_var('buoy', 'yz crosssection of the buoyancy',                          'K',       '0ttt')
-      call yz_files(ifile)%add_var('e120', 'yz crosssection of the sqrt(turbulent kinetic energy',     'm^2/s^2', '0ttt')
+      call yz_files(ifile)%add_var('buoy', 'yz crosssection of the buoyancy',                           'K',       scalar_dims)
+      call yz_files(ifile)%add_var('e120', 'yz crosssection of the sqrt(turbulent kinetic energy',      'm^2/s^2', scalar_dims)
     end do
 
   end subroutine initcrosssection

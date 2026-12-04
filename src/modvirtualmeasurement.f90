@@ -14,6 +14,7 @@ module modvirtualmeasurement
   use modnetcdf_file_t,  only: multi_timeseries_file_t
   use modprecision,      only: field_r
   use modsurfdata,       only: isurf
+  use modstat_nc,        only: crosssection_dimensions
   use modstat_nc_files,  only: add_output_file, is_sampling_timestep
 
   implicit none
@@ -47,6 +48,7 @@ contains
     integer :: x_idx_local, y_idx_local, x_class, y_class
     real(field_r), allocatable :: locx(:), locy(:), locx_all(:), locy_all(:)
     integer, allocatable :: nlocal_send(:), nlocal_all_arr(:)
+    character(len=4) :: surface_scalar_dims
 
     character(len=*), parameter :: routine = modname//'/initvirtualmeasurement'
 
@@ -72,6 +74,8 @@ contains
     call d_mpi_bcast(y_idx, max_points, 0, comm3d, mpierr)
 
     if (.not. lvirtualmeasurement) return
+
+    call crosssection_dimensions(crosssection_xy, scalar_dims=surface_scalar_dims)
 
     if (npoints < 1 .or. npoints > max_points) then
       call finish(routine, 'NAMVIRTUALMEASUREMENT: npoints must be between 1 and ', max_points)
@@ -153,45 +157,45 @@ contains
                                       locx=locx_all, locy=locy_all, point_ids=global_index)
     call add_output_file(ofile, dtav, ofile_id)
 
-    call ofile%add_var('tskin', 'skin temperature', 'K', 'it','tt0t')
-    call ofile%add_var('thlskin', 'skin liquid water potential temperature', 'K', 'it','tt0t')
-    call ofile%add_var('qskin', 'skin specific humidity', 'kg/kg', 'it','tt0t')
-    call ofile%add_var('swd', 'surface shortwave downward radiation', 'W/m^2', 'it','tt0t')
-    call ofile%add_var('swu', 'surface shortwave upward radiation', 'W/m^2', 'it','tt0t')
-    call ofile%add_var('lwd', 'surface longwave downward radiation', 'W/m^2', 'it','tt0t')
-    call ofile%add_var('lwu', 'surface longwave upward radiation', 'W/m^2', 'it','tt0t')
-    call ofile%add_var('swnet', 'surface net shortwave radiation', 'W/m^2', 'it','tt0t')
-    call ofile%add_var('lwnet', 'surface net longwave radiation', 'W/m^2', 'it','tt0t')
-    call ofile%add_var('t1', 'air temperature at first atmospheric level', 'K', 'it','tt0t')
-    call ofile%add_var('q1', 'water vapor specific humidity at first atmospheric level', 'kg/kg', 'it','tt0t')
-    call ofile%add_var('ql1', 'liquid water specific humidity at first atmospheric level', 'kg/kg', 'it','tt0t')
-    call ofile%add_var('Qnet', 'surface net radiation', 'W/m^2', 'it','tt0t')
-    call ofile%add_var('H', 'sensible heat flux', 'W/m^2', 'it','tt0t')
-    call ofile%add_var('LE', 'latent heat flux', 'W/m^2', 'it','tt0t')
-    call ofile%add_var('G0', 'ground heat flux', 'W/m^2', 'it','tt0t')
-    call ofile%add_var('ustar', 'friction velocity', 'm/s', 'it','tt0t')
-    call ofile%add_var('obuk', 'Obukhov length', 'm', 'it','tt0t')
-    call ofile%add_var('ra', 'aerodynamic resistance', 's/m', 'it','tt0t')
-    call ofile%add_var('wind1', 'wind speed at first atmospheric level', 'm/s', 'it','tt0t')
+    call ofile%add_var('tskin', 'skin temperature', 'K', 'it',surface_scalar_dims)
+    call ofile%add_var('thlskin', 'skin liquid water potential temperature', 'K', 'it',surface_scalar_dims)
+    call ofile%add_var('qskin', 'skin specific humidity', 'kg/kg', 'it',surface_scalar_dims)
+    call ofile%add_var('swd', 'surface shortwave downward radiation', 'W/m^2', 'it',surface_scalar_dims)
+    call ofile%add_var('swu', 'surface shortwave upward radiation', 'W/m^2', 'it',surface_scalar_dims)
+    call ofile%add_var('lwd', 'surface longwave downward radiation', 'W/m^2', 'it',surface_scalar_dims)
+    call ofile%add_var('lwu', 'surface longwave upward radiation', 'W/m^2', 'it',surface_scalar_dims)
+    call ofile%add_var('swnet', 'surface net shortwave radiation', 'W/m^2', 'it',surface_scalar_dims)
+    call ofile%add_var('lwnet', 'surface net longwave radiation', 'W/m^2', 'it',surface_scalar_dims)
+    call ofile%add_var('t1', 'air temperature at first atmospheric level', 'K', 'it',surface_scalar_dims)
+    call ofile%add_var('q1', 'water vapor specific humidity at first atmospheric level', 'kg/kg', 'it',surface_scalar_dims)
+    call ofile%add_var('ql1', 'liquid water specific humidity at first atmospheric level', 'kg/kg', 'it',surface_scalar_dims)
+    call ofile%add_var('Qnet', 'surface net radiation', 'W/m^2', 'it',surface_scalar_dims)
+    call ofile%add_var('H', 'sensible heat flux', 'W/m^2', 'it',surface_scalar_dims)
+    call ofile%add_var('LE', 'latent heat flux', 'W/m^2', 'it',surface_scalar_dims)
+    call ofile%add_var('G0', 'ground heat flux', 'W/m^2', 'it',surface_scalar_dims)
+    call ofile%add_var('ustar', 'friction velocity', 'm/s', 'it',surface_scalar_dims)
+    call ofile%add_var('obuk', 'Obukhov length', 'm', 'it',surface_scalar_dims)
+    call ofile%add_var('ra', 'aerodynamic resistance', 's/m', 'it',surface_scalar_dims)
+    call ofile%add_var('wind1', 'wind speed at first atmospheric level', 'm/s', 'it',surface_scalar_dims)
 
     select case (isurf)
     case (11)
-      call ofile%add_var('wind10m', 'tile-averaged MOST-derived 10m wind speed', 'm/s', 'it','tt0t')
-      call ofile%add_var('t2m', 'tile-averaged MOST-derived 2m temperature', 'K', 'it','tt0t')
-      call ofile%add_var('q2m', 'tile-averaged MOST-derived 2m water vapor specific humidity', 'kg/kg', 'it','tt0t')
-      call ofile%add_var('ql2m', 'tile-averaged MOST-derived 2m liquid water specific humidity', 'kg/kg', 'it','tt0t')
-      call ofile%add_var('rsveg', 'vegetation resistance', 's/m', 'it','tt0t')
-      call ofile%add_var('rssoil', 'soil evaporation resistance', 's/m', 'it','tt0t')
-      call ofile%add_var('cliq', 'fraction of vegetated surface covered with liquid water', '-', 'it','tt0t')
-      call ofile%add_var('Wl', 'liquid water reservoir', 'm', 'it','tt0t')
-      call ofile%add_var('f1', 'f1(SWD) function vegetation resistance', '-', 'it','tt0t')
-      call ofile%add_var('f2_b', 'f2(theta) function soil resistance', '-', 'it','tt0t')
+      call ofile%add_var('wind10m', 'tile-averaged MOST-derived 10m wind speed', 'm/s', 'it',surface_scalar_dims)
+      call ofile%add_var('t2m', 'tile-averaged MOST-derived 2m temperature', 'K', 'it',surface_scalar_dims)
+      call ofile%add_var('q2m', 'tile-averaged MOST-derived 2m water vapor specific humidity', 'kg/kg', 'it',surface_scalar_dims)
+      call ofile%add_var('ql2m', 'tile-averaged MOST-derived 2m liquid water specific humidity', 'kg/kg', 'it',surface_scalar_dims)
+      call ofile%add_var('rsveg', 'vegetation resistance', 's/m', 'it',surface_scalar_dims)
+      call ofile%add_var('rssoil', 'soil evaporation resistance', 's/m', 'it',surface_scalar_dims)
+      call ofile%add_var('cliq', 'fraction of vegetated surface covered with liquid water', '-', 'it',surface_scalar_dims)
+      call ofile%add_var('Wl', 'liquid water reservoir', 'm', 'it',surface_scalar_dims)
+      call ofile%add_var('f1', 'f1(SWD) function vegetation resistance', '-', 'it',surface_scalar_dims)
+      call ofile%add_var('f2_b', 'f2(theta) function soil resistance', '-', 'it',surface_scalar_dims)
     case default
-      call ofile%add_var('wind10m', 'MOST-derived 10m wind speed', 'm/s', 'it','tt0t')
-      call ofile%add_var('t2m', 'MOST-derived 2m temperature', 'K', 'it','tt0t')
-      call ofile%add_var('q2m', 'MOST-derived 2m water vapor specific humidity', 'kg/kg', 'it','tt0t')
-      call ofile%add_var('ql2m', 'MOST-derived 2m liquid water specific humidity', 'kg/kg', 'it','tt0t')
-      call ofile%add_var('rs', 'surface resistance', 's/m', 'it','tt0t')
+      call ofile%add_var('wind10m', 'MOST-derived 10m wind speed', 'm/s', 'it',surface_scalar_dims)
+      call ofile%add_var('t2m', 'MOST-derived 2m temperature', 'K', 'it',surface_scalar_dims)
+      call ofile%add_var('q2m', 'MOST-derived 2m water vapor specific humidity', 'kg/kg', 'it',surface_scalar_dims)
+      call ofile%add_var('ql2m', 'MOST-derived 2m liquid water specific humidity', 'kg/kg', 'it',surface_scalar_dims)
+      call ofile%add_var('rs', 'surface resistance', 's/m', 'it',surface_scalar_dims)
     end select
 
     deallocate(locx, locy, locx_all, locy_all)
