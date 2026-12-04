@@ -1713,10 +1713,11 @@ subroutine slurb_canyon_model
             tile(ilu)%albedo(2:i1,2:j1) = slurb_tile%albedo_urb(2:i1,2:j1)
             tile(ilu)%Qnet(2:i1,2:j1) = -(slurb_tile%rad_sw_net_urb(2:i1,2:j1) &
                                                              + slurb_tile%rad_lw_net_urb(2:i1,2:j1))
+            tile(ilu)%db(2:i1,2:j1) = 0 !< not yet defined...
             !$acc update device(tile(ilu)%H, tile(ilu)%LE, tile(ilu)%G, tile(ilu)%ustar) async(1)
-            !$acc update device(tile(ilu)%thlskin, tile(ilu)%qtskin, tile(ilu)%albedo, tile(ilu)%Qnet) async(1)
+            !$acc update device(tile(ilu)%thlskin, tile(ilu)%qtskin, tile(ilu)%albedo, tile(ilu)%Qnet, tile(ilu)%db) async(1)
             !$omp target update to(tile(ilu)%H, tile(ilu)%LE, tile(ilu)%G, tile(ilu)%ustar)
-            !$omp target update to(tile(ilu)%thlskin, tile(ilu)%qtskin, tile(ilu)%albedo, tile(ilu)%Qnet)
+            !$omp target update to(tile(ilu)%thlskin, tile(ilu)%qtskin, tile(ilu)%albedo, tile(ilu)%Qnet, tile(ilu)%db)
         enddo
 
  contains
