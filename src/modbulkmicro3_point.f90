@@ -1768,9 +1768,9 @@ subroutine rainhetfreez3
   dn_hr_het = 0.
 
   if (l_sb_tlimhetfreeze) then
-    J_het = A_het *exp( B_het*(T_3-max(tlimhetfreeze ,tmp0)) -1)
+    J_het = A_het * (exp( B_het*(T_3-max(tlimhetfreeze ,tmp0)))-1)
   else
-    J_het = A_het *exp( B_het*(T_3-tmp0) -1)
+    J_het = A_het * (exp( B_het*(T_3-tmp0))-1)
   end if
 
   dn_hr_het = -c_mmt_1hr * n_hr * x_hr * J_het
