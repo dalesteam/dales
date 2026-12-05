@@ -27,7 +27,7 @@ module modcrosssection
                                global_to_local_coordinate, &
                                coordinate_axis_x, coordinate_axis_y, coordinate_index_interior, &
                                crosssection_xy, crosssection_xz, crosssection_yz
-  use modstat_nc,        only: crosssection_dimensions, get_grid_dimension_codes
+  use modstat_nc,        only: crosssection_dimensions, lcrosssection_coordinate
   use modtracers,        only: tracer_prop
   use modnetcdf_file_t,  only: cross_section_file_t
   use modstat_nc_files,  only: add_output_file, is_sampling_timestep
@@ -125,11 +125,8 @@ contains
     real(field_r)    :: loc
     character(len=4) :: cloc
     character(len=4) :: u_dims, v_dims, w_dims, scalar_dims
-    character(len=4) :: u_grid, v_grid, w_grid, scalar_grid
 
     if (.not. lcross) return
-
-    call get_grid_dimension_codes(u_grid, v_grid, w_grid, scalar_grid)
 
     if (any(crossheight > kmax) .or. any(crossplane > jtot + 1) &
         .or. any(crossortho > itot + 1)) then
@@ -172,10 +169,11 @@ contains
     end do
 
     do ifile = 1, nxy
-      call crosssection_dimensions(crosssection_xy, u_dims, v_dims, w_dims, scalar_dims)
-      call xy_files(ifile)%add_var('u',    'xy crosssection of the west-east velocity',                 'm/s',     u_dims, index_dim=u_grid)
-      call xy_files(ifile)%add_var('v',    'xy crosssection of the south-north velocity',               'm/s',     v_dims, index_dim=v_grid)
-      call xy_files(ifile)%add_var('w',    'xy crosssection of the vertical velocity',                  'm/s',     w_dims, index_dim=w_grid)
+      call crosssection_dimensions(crosssection_xy, u_dims, v_dims, w_dims, scalar_dims, &
+                                   slice_coordinate=lcrosssection_coordinate)
+      call xy_files(ifile)%add_var('u',    'xy crosssection of the west-east velocity',                 'm/s',     u_dims)
+      call xy_files(ifile)%add_var('v',    'xy crosssection of the south-north velocity',               'm/s',     v_dims)
+      call xy_files(ifile)%add_var('w',    'xy crosssection of the vertical velocity',                  'm/s',     w_dims)
       call xy_files(ifile)%add_var('thl',  'xy crosssection of the liquid water potential temperature', 'K',       scalar_dims)
       call xy_files(ifile)%add_var('thv',  'xy crosssection of the virtual potential temperature',      'K',       scalar_dims)
       call xy_files(ifile)%add_var('qt',   'xy crosssection of the total water specific humidity',      'kg/kg',   scalar_dims)
@@ -206,10 +204,11 @@ contains
     end do
 
     do ifile = 1, nxz
-      call crosssection_dimensions(crosssection_xz, u_dims, v_dims, w_dims, scalar_dims)
-      call xz_files(ifile)%add_var('u',    'xz crosssection of the west-east velocity',                 'm/s',     u_dims, index_dim=u_grid)
-      call xz_files(ifile)%add_var('v',    'xz crosssection of the south-north velocity',               'm/s',     v_dims, index_dim=v_grid)
-      call xz_files(ifile)%add_var('w',    'xz crosssection of the vertical velocity',                  'm/s',     w_dims, index_dim=w_grid)
+      call crosssection_dimensions(crosssection_xz, u_dims, v_dims, w_dims, scalar_dims, &
+                                   slice_coordinate=lcrosssection_coordinate)
+      call xz_files(ifile)%add_var('u',    'xz crosssection of the west-east velocity',                 'm/s',     u_dims)
+      call xz_files(ifile)%add_var('v',    'xz crosssection of the south-north velocity',               'm/s',     v_dims)
+      call xz_files(ifile)%add_var('w',    'xz crosssection of the vertical velocity',                  'm/s',     w_dims)
       call xz_files(ifile)%add_var('thl',  'xz crosssection of the liquid water potential temperature', 'K',       scalar_dims)
       call xz_files(ifile)%add_var('thv',  'xz crosssection of the virtual potential temperature',      'K',       scalar_dims)
       call xz_files(ifile)%add_var('qt',   'xz crosssection of the total water specific humidity',      'kg/kg',   scalar_dims)
@@ -240,10 +239,11 @@ contains
     end do
 
     do ifile = 1, nyz
-      call crosssection_dimensions(crosssection_yz, u_dims, v_dims, w_dims, scalar_dims)
-      call yz_files(ifile)%add_var('u',    'yz crosssection of the west-east velocity',                 'm/s',     u_dims, index_dim=u_grid)
-      call yz_files(ifile)%add_var('v',    'yz crosssection of the south-north velocity',               'm/s',     v_dims, index_dim=v_grid)
-      call yz_files(ifile)%add_var('w',    'yz crosssection of the vertical velocity',                  'm/s',     w_dims, index_dim=w_grid)
+      call crosssection_dimensions(crosssection_yz, u_dims, v_dims, w_dims, scalar_dims, &
+                                   slice_coordinate=lcrosssection_coordinate)
+      call yz_files(ifile)%add_var('u',    'yz crosssection of the west-east velocity',                 'm/s',     u_dims)
+      call yz_files(ifile)%add_var('v',    'yz crosssection of the south-north velocity',               'm/s',     v_dims)
+      call yz_files(ifile)%add_var('w',    'yz crosssection of the vertical velocity',                  'm/s',     w_dims)
       call yz_files(ifile)%add_var('thl',  'yz crosssection of the liquid water potential temperature', 'K',       scalar_dims)
       call yz_files(ifile)%add_var('thv',  'yz crosssection of the virtual potential temperature',      'K',       scalar_dims)
       call yz_files(ifile)%add_var('qt',   'yz crosssection of the total water specific humidity',      'kg/kg',   scalar_dims)
