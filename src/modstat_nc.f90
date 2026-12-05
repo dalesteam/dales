@@ -51,6 +51,7 @@ module modstat_nc
     integer :: deflate = 2           ! Deflate level for netCDF files (only for NETCDF4 format)
     logical :: lxychunk_tot = .false.  !< Use total domain size for xy chunking (default: left to NetCDF library)
     logical :: lxychunk_mpi = .false.  !< Use MPI subdomain size for xy chunking (default: left to NetCDF library)
+    logical :: lcrosssection_coordinate = .true.
 
     integer, save :: timeID=0, ztID=0, zmID=0, xtID=0, xmID=0, ytID=0, ymID=0,ztsID=0, zqID=0, indexID=0
     real(kind=4) :: nc_fillvalue = -999.
@@ -115,6 +116,69 @@ module modstat_nc
 
 contains
 
+  subroutine get_grid_dimension_codes(u_dims, v_dims, w_dims, scalar_dims)
+    implicit none
+
+    character(len=4), intent(out) :: u_dims, v_dims, w_dims, scalar_dims
+
+    u_dims = 'mttt'
+    v_dims = 'tmtt'
+    w_dims = 'ttmt'
+    scalar_dims = 'tttt'
+  end subroutine get_grid_dimension_codes
+
+  subroutine crosssection_dimensions(plane, u_dims, v_dims, w_dims, scalar_dims, soil, slice_coordinate)
+    use modglobal, only: crosssection_xy, crosssection_xz, crosssection_yz
+    implicit none
+    logical, intent(in), optional :: soil, slice_coordinate
+
+    integer, intent(in) :: plane
+    character(len=*), intent(out), optional :: u_dims, v_dims, w_dims, scalar_dims
+    character(len=4) :: base_u_dims, base_v_dims, base_w_dims, base_scalar_dims
+    logical :: lsoil, lslice_coordinate
+
+    lsoil = .false.
+    if (present(soil)) lsoil = soil
+    lslice_coordinate = .false.
+    if (present(slice_coordinate)) lslice_coordinate = slice_coordinate
+    if (lsoil .and. (present(u_dims) .or. present(v_dims) .or. present(w_dims))) then
+      call finish('modstat_nc/crosssection_dimensions', 'Soil cross sections only support scalar dimensions')
+    end if
+
+    select case (plane)
+    case (crosssection_xy)
+      base_u_dims = 'mt0t'
+      base_v_dims = 'tm0t'
+      base_w_dims = 'tt0t'
+      base_scalar_dims = 'tt0t'
+    case (crosssection_xz)
+      base_u_dims = 'm0tt'
+      base_v_dims = 't0tt'
+      base_w_dims = 't0mt'
+      base_scalar_dims = 't0tt'
+    case (crosssection_yz)
+      base_u_dims = '0ttt'
+      base_v_dims = '0mtt'
+      base_w_dims = '0tmt'
+      base_scalar_dims = '0ttt'
+    case default
+      call finish('modstat_nc/crosssection_dimensions', 'Unknown cross-section plane')
+    end select
+    if (lslice_coordinate) then
+      call get_grid_dimension_codes(base_u_dims, base_v_dims, base_w_dims, base_scalar_dims)
+    end if
+    if (lsoil .and. plane /= crosssection_xy) then
+      if (present(scalar_dims)) scalar_dims = trim(base_scalar_dims)//'s'
+    else
+      if (present(scalar_dims)) scalar_dims = base_scalar_dims
+    end if
+    if (.not. lsoil) then
+      if (present(u_dims)) u_dims = base_u_dims
+      if (present(v_dims)) v_dims = base_v_dims
+      if (present(w_dims)) w_dims = base_w_dims
+    end if
+  end subroutine crosssection_dimensions
+
   subroutine initstat_nc
     use modglobal, only : ifnamopt,fname_options,checknamelisterror
     use modmpi,    only : mpierr,comm3d,myid,D_MPI_BCAST
@@ -126,7 +190,7 @@ contains
     integer             :: ierr
 
     namelist/NAMNETCDFSTATS/ &
-    lnetcdf, lsync, lclassic, lparallel, deflate, lxychunk_tot, lxychunk_mpi
+    lnetcdf, lsync, lclassic, lparallel, deflate, lxychunk_tot, lxychunk_mpi, lcrosssection_coordinate
 
     if(myid==0)then
       open(ifnamopt,file=fname_options,status='old',iostat=ierr)
@@ -143,6 +207,7 @@ contains
     call D_MPI_BCAST(deflate     ,1, 0,comm3d,mpierr)
     call D_MPI_BCAST(lxychunk_tot,1, 0,comm3d,mpierr)
     call D_MPI_BCAST(lxychunk_mpi,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(lcrosssection_coordinate,1, 0,comm3d,mpierr)
 
     if (lxychunk_mpi .and. lxychunk_tot) then
       call finish(routine, "Can't have both lxychunk_mpi and lxychunk_tot set to true. Please choose one, or none.")
@@ -181,7 +246,7 @@ contains
     character(len=*), parameter :: routine = modname//'/open_nc'
 
     character (len=12):: date='',time=''
-    integer :: iret,varid,ncall,RecordDimID
+    integer :: iret,varid,ncall,RecordDimID,old_fill_mode
     real, allocatable :: xtimes(:)
     logical :: exans
 
@@ -200,6 +265,7 @@ contains
           call nchandle_error(nf90_create(fname,NF90_NETCDF4,ncid))
         end if
       end if
+      call nchandle_error(nf90_set_fill(ncid, NF90_NOFILL, old_fill_mode))
 
       call nchandle_error(ncid,nf90_put_att(ncid,NF90_GLOBAL,'title',fname))
       call nchandle_error(ncid,nf90_put_att(ncid,NF90_GLOBAL,'history','Created on '//trim(date)//' at '//trim(time)))
@@ -299,6 +365,7 @@ contains
        else
          call nchandle_error(nf90_open (trim(fname), NF90_WRITE, ncid))
        end if
+       call nchandle_error(nf90_set_fill(ncid, NF90_NOFILL, old_fill_mode))
        call nchandle_error(ncid,nf90_inquire(ncid, unlimitedDimId = RecordDimID))
        call nchandle_error(ncid,nf90_inquire_dimension(ncid, RecordDimID, len=nrec))
        if (nrec>0) then
@@ -712,6 +779,64 @@ contains
 
   end subroutine define_nc
 
+  subroutine define_crosssection_coordinate(ncid, nvar, names, grid_dims, axis, location, writer_rank)
+    use modglobal, only: dx, dy, zf, zh, coordinate_axis_x, coordinate_axis_y, coordinate_axis_z
+    implicit none
+    integer, intent(in)       :: ncid, nvar
+    integer, intent(in)       :: axis !< the axis for which we slice the crosssection. 1=x, 2=y, 3=z
+    integer, intent(in)       :: writer_rank
+    character(*), intent(in)  :: names(nvar,4), grid_dims(nvar,1)
+    real(field_r), intent(in) :: location
+
+    integer                   :: coordinate_ids(2), ivar, level
+    character(len=2)         :: coordinate_names(2)
+
+    real(field_r)             :: staggered_location
+    logical                   :: has_staggered
+
+    ! we want a yz variable to look like var(yt, zt, time)
+    ! var:coordinates = 'slice_x_m' for u, 'slice_x' otherwise
+    select case (axis)
+    case (coordinate_axis_x)
+      coordinate_names = ['xt', 'xm']
+      staggered_location = location - 0.5_field_r * dx
+    case (coordinate_axis_y)
+      coordinate_names = ['yt', 'ym']
+      staggered_location = location - 0.5_field_r * dy
+    case (coordinate_axis_z)
+      coordinate_names = ['zt', 'zm']
+      ! going to look up zh for prescribed zf later
+      staggered_location = location
+    case default
+      call finish(modname, 'Invalid cross-section axis')
+    end select
+
+    has_staggered = .false.
+    do ivar = 1, nvar
+      ! check if any of the vars are a (xm/ym/zm) variable
+      if (grid_dims(ivar,1)(axis:axis) == 'm') has_staggered = .true.
+    end do
+
+    ! crossxy, check which zm/zh belongs to our zt/zf
+    if (axis == coordinate_axis_z .and. has_staggered) then
+      level = findloc(zf, location, dim=1)
+      if (level == 0) call finish(modname, 'Cross-section height is not a full level')
+      staggered_location = zh(level)
+    end if
+
+    do ivar = 1, 2
+      call nchandle_error(nf90_inq_varid(ncid, coordinate_names(ivar), coordinate_ids(ivar)))
+    end do
+
+    if (NC_HAVE_PARALLEL .and. .not. lclassic) then
+      call nchandle_error(nf90_var_par_access(ncid, coordinate_ids(1), NF90_COLLECTIVE))
+      call nchandle_error(nf90_var_par_access(ncid, coordinate_ids(2), NF90_COLLECTIVE))
+    end if
+
+    call nchandle_error(nf90_put_var(ncid, coordinate_ids(1), [location]))
+    call nchandle_error(nf90_put_var(ncid, coordinate_ids(2), [staggered_location]))
+  end subroutine define_crosssection_coordinate
+
   subroutine redefine_nc(ncid)
   implicit none
     integer, intent(in) :: ncid
@@ -1081,13 +1206,14 @@ contains
     if (lsync) call sync_nc(ncid)
   end subroutine writestat_1D_nc_float
 
-  subroutine writestat_2D_nc(ncid,nvar,ncname,vars,nrec,dim1,dim2,offsets)
+  subroutine writestat_2D_nc(ncid,nvar,ncname,vars,nrec,dim1,dim2,offsets,slice_start,slice_count,slice_map)
     implicit none
     integer, intent(in)                      :: ncid,nvar,dim1,dim2
     integer, intent(in)                      :: nrec
     real,dimension(:,:,:),intent(in)         :: vars
     character(*), dimension(:,:),intent(in)  :: ncname
     integer, intent(in), optional            :: offsets(2)
+    integer, intent(in), optional            :: slice_start(4), slice_count(4), slice_map(4)
 
     integer :: n,varid
     integer :: start(3)
@@ -1102,17 +1228,28 @@ contains
 
     do n=1,nvar
        call nchandle_error(ncid,nf90_inq_varid(ncid, ncname(n,1), VarID))
-       call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n),start,(/dim1,dim2,1/)))
+       if (present(slice_start)) then
+        if (present(slice_map)) then
+          call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n), &
+                       start=slice_start, count=slice_count, map=slice_map))
+        else
+          call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n), &
+                       start=slice_start, count=slice_count))
+        end if
+       else
+        call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n),start,(/dim1,dim2,1/)))
+       end if
     end do
     if (lsync) call sync_nc(ncid)
   end subroutine writestat_2D_nc
-  subroutine writestat_2D_nc_float(ncid,nvar,ncname,vars,nrec,dim1,dim2,offsets)
+  subroutine writestat_2D_nc_float(ncid,nvar,ncname,vars,nrec,dim1,dim2,offsets,slice_start,slice_count,slice_map)
     implicit none
     integer, intent(in)                      :: ncid,nvar,dim1,dim2
     integer, intent(in)                      :: nrec
     real(real32),dimension(:,:,:),intent(in)         :: vars
     character(*), dimension(:,:),intent(in)  :: ncname
     integer, intent(in), optional            :: offsets(2)
+    integer, intent(in), optional            :: slice_start(4), slice_count(4), slice_map(4)
 
     integer :: n,varid
     integer :: start(3)
@@ -1127,7 +1264,17 @@ contains
 
     do n=1,nvar
        call nchandle_error(ncid,nf90_inq_varid(ncid, ncname(n,1), VarID))
-       call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n),start,(/dim1,dim2,1/)))
+       if (present(slice_start)) then
+        if (present(slice_map)) then
+          call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n), &
+                       start=slice_start, count=slice_count, map=slice_map))
+        else
+          call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n), &
+                       start=slice_start, count=slice_count))
+        end if
+       else
+        call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n),start,(/dim1,dim2,1/)))
+       end if
     end do
     if (lsync) call sync_nc(ncid)
   end subroutine writestat_2D_nc_float

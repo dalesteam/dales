@@ -3,7 +3,8 @@ module modnetcdf_file_t
 
   use fortran_support, only: finish
   use mpi_f08,         only: MPI_Comm_split, MPI_Comm_free
-  use modglobal,       only: imax, jmax, kmax, itot, jtot, rtimee, cexpnr
+  use modglobal,       only: imax, jmax, kmax, itot, jtot, rtimee, cexpnr, &
+                             coordinate_axis_x, coordinate_axis_y, coordinate_axis_z
   use modmpi,          only: comm3d, myid, myidx, myidy, cmyid, nprocx, nprocy, mpierr, &
                              mpi_comm, commrow, commcol
   use modprecision,    only: field_r
@@ -150,11 +151,12 @@ module modnetcdf_file_t
     integer       :: ny = 1      !< Number of cells in the y-direction.
     integer       :: nz = 1      !< Number of vertical layers.
     integer       :: nzs = 0     !< Number of vertical layers in the soil grid.
-    real(field_r) :: loc = 0     !< Location of the cross section.
+    real(field_r), allocatable :: loc !< Location of the cross section, if specified.
     integer       :: x_start = 0 !< Writing offset in the x-direction.
     integer       :: y_start = 0 !< Writing offset in the y-direction.
     integer       :: nvals_x = 0 !< Number of values that will be written by calling process in the x-direction.
     integer       :: nvals_y = 0 !< Number of values that will be written by calling process in the y-direction.
+    integer       :: slice_axis = 0
     real(field_r), allocatable :: buffer(:,:,:) !< Memory for variable data.
   contains
     procedure :: open => cross_section_file_open
@@ -928,8 +930,15 @@ contains
     end if
 
     if (present(nz)) this%nz = nz
-    if (present(nzs)) this%nzs = nzs
-    if (present(loc)) this%loc = loc
+    if (present(nzs)) then
+      this%nzs = nzs
+      if (.not. present(nz)) this%nz = 0
+    end if
+    if (present(loc)) then
+      ! we allocate this%loc, so we can separate loc=0 from loc not set
+      allocate(this%loc)
+      this%loc = loc
+    end if
     if (present(lgpu)) this%lgpu = lgpu
 
     if (NC_HAVE_PARALLEL) then
@@ -971,7 +980,7 @@ contains
     character(len=*), parameter :: routine = modname//'/cross_section_file_open'
 
     integer :: n1, n2, n3, ns, n1_file, n2_file, ivar
-    integer :: buffer_dim1_len, buffer_dim2_len
+    integer :: buffer_dim1_len, buffer_dim2_len, slice_axis, writer_rank
     type(mpi_comm), pointer :: comm
 
     n1 = 0
@@ -991,11 +1000,8 @@ contains
       buffer_dim1_len = this%nvals_x
       buffer_dim2_len = this%nvals_y
       comm => comm3d
-
-      if (this%loc > 0) then
-        if (this%nz  > 0) n3 = 1
-        if (this%nzs > 0) ns = 1
-      end if
+      slice_axis = coordinate_axis_z
+      writer_rank = myid
 
     else if (this%nvals_x > 0) then
       ! Vertical (XZ) cross section, sliced at a fixed y-location
@@ -1003,12 +1009,8 @@ contains
       n1_file = this%nx
       buffer_dim1_len = this%nvals_x
       comm => commrow
-
-      ! y dimension is 1 long
-      if (this%loc > 0) then
-        n2 = 1
-        n2_file = 1
-      end if
+      slice_axis = coordinate_axis_y
+      writer_rank = myidx
 
       if (this%nz > 0) then
         n3 = this%nz
@@ -1026,12 +1028,8 @@ contains
       n2_file = this%ny
       buffer_dim1_len = this%nvals_y
       comm => commcol
-
-      ! x dimension is 1 long
-      if (this%loc > 0) then
-        n1 = 1
-        n1_file = 1
-      end if
+      slice_axis = coordinate_axis_x
+      writer_rank = myidy
 
       if (this%nz > 0) then
         n3 = this%nz
@@ -1047,6 +1045,19 @@ contains
       call finish(routine, 'point type file has to have either x or y dimension')
     end if
 
+    if (allocated(this%loc) .and. lcrosssection_coordinate) then
+      this%slice_axis = slice_axis
+      select case (slice_axis)
+      case (coordinate_axis_x)
+        n1 = 1
+        n1_file = 1
+      case (coordinate_axis_y)
+        n2 = 1
+        n2_file = 1
+      case (coordinate_axis_z)
+        n3 = 1
+      end select
+    end if
 
     if (NC_HAVE_PARALLEL) then
       call open_nc(this%filename, this%ncid, this%nrec, n1=n1_file, &
@@ -1060,25 +1071,14 @@ contains
 
     call define_nc(this%ncid, 1, this%timeinfo, lcollective=.true.)
     if (this%nrec == 0) then
-      ! TODO: this is some horrible code, clean this up
-      if (this%loc > 0) then
-        if (this%nx == 1) then
-          call writestat_dims_nc(this%ncid, offset_y=this%y_start, &
-                                 x_vals=[this%loc])
-        else if (this%ny == 1) then
-          call writestat_dims_nc(this%ncid, offset_x=this%x_start, &
-                                 y_vals=[this%loc])
-        else if (this%nz == 1) then
-          call writestat_dims_nc(this%ncid, offset_x=this%x_start, &
-                                 offset_y=this%y_start, z_vals=[this%loc])
-        end if
-      else
-        call writestat_dims_nc(this%ncid, offset_x=this%x_start, &
-                               offset_y=this%y_start)
-      end if
+      call writestat_dims_nc(this%ncid, offset_x=max(1,this%x_start), offset_y=max(1,this%y_start))
     end if
 
     call define_nc(this%ncid, this%nvar, this%names, lcollective=.true.)
+    if (allocated(this%loc) .and. lcrosssection_coordinate .and. this%nrec == 0) then
+      call define_crosssection_coordinate(this%ncid, this%nvar, this%names, this%index_dims, &
+                                          slice_axis, this%loc, writer_rank)
+    end if
 
     allocate(this%buffer(buffer_dim1_len, buffer_dim2_len, this%nvar))
 
@@ -1096,29 +1096,46 @@ contains
 
   !> Write data to disk.
   subroutine cross_section_file_write(this)
-
     class(cross_section_file_t), intent(inout) :: this
 
     integer :: n1, n2, ivar
     integer :: offsets(2)
+    integer :: slice_start(4), slice_count(4)
 
     !$acc update host(this%buffer) if(this%lgpu)
 
-    if (this%x_start > 0 .and. this%y_start > 0) then
+    if (this%nvals_x > 0 .and. this%nvals_y > 0) then
       offsets = [this%x_start, this%y_start]
-    else if (this%x_start > 0) then
+    else if (this%nvals_x > 0) then
       offsets = [this%x_start, 1]
-    else if (this%y_start > 0) then
+    else if (this%nvals_y > 0) then
       offsets = [this%y_start, 1]
     else
-      offsets = [1, 1]
+      call finish(modname//'/cross_section_file_write', 'No horizontal cross-section dimensions are defined')
     end if
 
     call writestat_nc(this%ncid, 1, this%timeinfo, [rtimee], this%nrec, &
                       lraise=.true.)
-    call writestat_nc(this%ncid, this%nvar, this%names, this%buffer, &
-                      this%nrec, dim1=size(this%buffer, dim=1), &
-                      dim2=size(this%buffer, dim=2), offsets=offsets)
+    n1 = size(this%buffer,1)
+    n2 = size(this%buffer,2)
+    select case (this%slice_axis)
+    case (coordinate_axis_x)
+      slice_start = [1, offsets, this%nrec]
+      slice_count = [1, n1, n2, 1]
+    case (coordinate_axis_y)
+      slice_start = [offsets(1), 1, offsets(2), this%nrec]
+      slice_count = [n1, 1, n2, 1]
+    case (coordinate_axis_z)
+      slice_start = [offsets, 1, this%nrec]
+      slice_count = [n1, n2, 1, 1]
+    case default
+      call writestat_nc(this%ncid, this%nvar, this%names, this%buffer, &
+                        this%nrec, dim1=n1, dim2=n2, offsets=offsets)
+    end select
+    if (this%slice_axis /= 0) then
+      call writestat_nc(this%ncid, this%nvar, this%names, this%buffer, this%nrec, n1, n2, &
+                        slice_start=slice_start, slice_count=slice_count)
+    end if
 
     !$acc parallel loop collapse(3) default(present) if(this%lgpu)
     do ivar = 1, this%nvar
