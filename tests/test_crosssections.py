@@ -1,6 +1,8 @@
 import glob
 import os
+import shutil
 import subprocess
+from pathlib import Path
 
 import f90nml
 import pytest
@@ -32,7 +34,8 @@ def open_dales_output(pattern):
     return xr.merge(datasets, join="exact")
 
 
-@pytest.mark.parametrize("lcrosssection_coordinate", [False, True])
+@pytest.mark.parametrize("lparallel", [False, True])
+@pytest.mark.parametrize("lcrosssection_add_slice_coordinate", [False, True])
 @pytest.mark.parametrize(
     "nprocx,nprocy",
     [
@@ -44,7 +47,8 @@ def open_dales_output(pattern):
 )
 def test_crosssection_dimensions(
     tmp_case,
-    lcrosssection_coordinate,
+    lcrosssection_add_slice_coordinate,
+    lparallel,
     nprocx,
     nprocy,
 ):
@@ -78,7 +82,8 @@ def test_crosssection_dimensions(
             "dtav": 1,
         },
         "NAMNETCDFSTATS": {
-            "lcrosssection_coordinate": lcrosssection_coordinate,
+            "lcrosssection_add_slice_coordinate": lcrosssection_add_slice_coordinate,
+            "lparallel": lparallel,
         },
     })
     namopts.write(tmp_case / "namoptions.001", force=True)
@@ -92,14 +97,16 @@ def test_crosssection_dimensions(
         universal_newlines=True,
     )
 
-    assert "TOTAL wall time" in result.stdout
+    assert result.returncode == 0 and "TOTAL wall time" in result.stdout, result.stdout
+    if lparallel and "Parallel I/O requested but not supported" in result.stdout:
+        pytest.skip("DALES was built without parallel NetCDF support")
 
     crossxy = open_dales_output(str(tmp_case / "crossxy.*.nc"))
     crossxz = open_dales_output(str(tmp_case / "crossxz.*.nc"))
     crossyz = open_dales_output(str(tmp_case / "crossyz.*.nc"))
     fielddump = open_dales_output(str(tmp_case / "fielddump*.nc"))
 
-    if not lcrosssection_coordinate:
+    if not lcrosssection_add_slice_coordinate:
         assert crossxy["u"].dims == ("xm", "yt", "time")[::-1]
         assert crossxy["v"].dims == ("xt", "ym", "time")[::-1]
         assert crossxy["w"].dims == ("xt", "yt", "time")[::-1]
@@ -145,7 +152,8 @@ def test_crosssection_dimensions(
     crossplane = 3
     crossortho = 4
 
-    if lcrosssection_coordinate:
+    if lcrosssection_add_slice_coordinate:
+        # -1 because fortran indexing has 1 at start, python has 0 at start
         assert crossxy["zt"].item() == fielddump["zt"].isel(zt=crossheight - 1).item()
         assert crossxy["zm"].item() == fielddump["zm"].isel(zm=crossheight - 1).item()
         assert crossxz["yt"].item() == fielddump["yt"].isel(yt=crossplane - 1).item()
@@ -201,3 +209,63 @@ def test_crosssection_dimensions(
     assert_crosssection_slice(crossyz, fielddump, "u", yz_u_index)
     for var in ("v", "w", "thl", "qt", "ql"):
         assert_crosssection_slice(crossyz, fielddump, var, yz_xt_index)
+
+
+@pytest.mark.parametrize("case,expected_depth", [("lsm_ibm", -0.64)])
+@pytest.mark.parametrize("add_slice_coordinate", [False, True])
+@pytest.mark.parametrize("lparallel", [False, True])
+def test_lsm_crosssection(tmp_path, case, expected_depth, add_slice_coordinate, lparallel):
+    shutil.copytree(Path("cases") / case, tmp_path, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("results*"))
+    crossheight = 2
+    crossplane = 3
+    namopts = f90nml.read(tmp_path / "namoptions.001")
+    namopts.patch({
+        "RUN": {"runtime": 10, "nprocx": 1, "nprocy": 1},
+        "NAMLSMCROSSSECTION": {
+            "lcross": True,
+            "lcrosssoil": True,
+            "dtav": 1,
+            "crossheight": crossheight,
+            "crossplane": crossplane,
+        },
+        "NAMNETCDFSTATS": {
+            "lcrosssection_add_slice_coordinate": add_slice_coordinate,
+            "lparallel": lparallel,
+        },
+    })
+    namopts.write(tmp_path / "namoptions.001", force=True)
+
+    result = subprocess.run(
+        ["mpirun", "-oversubscribe", "-np", "1", DALES, "namoptions.001"],
+        cwd=tmp_path,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        universal_newlines=True,
+    )
+    assert result.returncode == 0 and "TOTAL wall time" in result.stdout, result.stdout
+    if lparallel and "Parallel I/O requested but not supported" in result.stdout:
+        pytest.skip("DALES was built without parallel NetCDF support")
+
+    with xr.open_dataset(next(tmp_path.glob("lsmcrossxy.*.nc"))) as xy, \
+         xr.open_dataset(next(tmp_path.glob("lsmcrossxz.*.nc"))) as xz:
+        for var in ("tsoil", "phiw"):
+            assert xy[var].dims == (("time", "zts", "yt", "xt") if add_slice_coordinate
+                                    else ("time", "yt", "xt"))
+            assert xz[var].dims == (("time", "zts", "yt", "xt") if add_slice_coordinate
+                                    else ("time", "zts", "xt"))
+            xy_slice = xy[var].isel(yt=crossplane - 1)
+            xz_slice = xz[var].isel(zts=crossheight - 1)
+            if add_slice_coordinate:
+                xy_slice = xy_slice.isel(zts=0)
+                xz_slice = xz_slice.isel(yt=0)
+            xr.testing.assert_allclose(xy_slice.reset_coords(drop=True), xz_slice.reset_coords(drop=True))
+
+        assert xz["zts"].isel(zts=crossheight - 1).item() == pytest.approx(expected_depth)
+        if add_slice_coordinate:
+            assert xy["zts"].size == 1
+            assert xy["zts"].item() == pytest.approx(expected_depth)
+            assert xz["yt"].item() == pytest.approx(xy["yt"].isel(yt=crossplane - 1).item())
+        else:
+            assert "zts" not in xy.dims
+            assert "yt" not in xz.dims
