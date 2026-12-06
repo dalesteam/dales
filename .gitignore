@@ -10,3 +10,4 @@ build/
 runs/
 CMakePresets.json
 .venv/
+__pycache__/

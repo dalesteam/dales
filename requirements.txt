@@ -1,3 +1,4 @@
 # This file is only needed for executing tests
 f90nml
 pytest
+xarray
