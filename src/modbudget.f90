@@ -80,7 +80,7 @@ contains
   subroutine initbudget
     use modmpi,    only : myid,mpierr, comm3d, D_MPI_BCAST
     use modglobal, only : dtmax,k1,ifnamopt,fname_options, ifoutput,cexpnr,dtav_glob,timeav_glob,&
-    ladaptive,dt_lim,btime,tres,lwarmstart,checknamelisterror
+    ladaptive,dt_lim,btime,tres,lwarmstart,checknamelisterror,timee
     use modstat_nc, only : lnetcdf,define_nc,ncinfo,writestat_dims_nc
     use fortran_support, only: nnml_output
     use modgenstat, only : idtav_prof=>idtav, itimeav_prof=>itimeav,ncid_prof=>ncid
@@ -118,7 +118,7 @@ contains
     call finish(routine, "turbulent budget statistics not supported on GPU")
 #endif
 
-    dt_lim = min(dt_lim,tnext)
+    dt_lim = min(dt_lim,tnext - timee)
 
     if (abs(timeav/dtav-nsamples)>1e-4) then
       call finish(routine,  'timeav must be a integer multiple of dtav')
