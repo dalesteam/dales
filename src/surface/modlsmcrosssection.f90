@@ -70,11 +70,13 @@ contains
   subroutine initlsmcrosssection
     use modmpi,     only : myid, myidy, mpierr, comm3d, D_MPI_BCAST
     use modglobal,  only : ifnamopt, fname_options, dtmax, dtav_glob, ladaptive, &
-      j1, jmax, dy, y0, dt_lim, tres, btime, checknamelisterror, itot, jtot, output_prefix
-    use modstat_nc, only : lnetcdf
-    use modsurfdata, only : isurf
+      dt_lim, tres, btime, checknamelisterror, itot, jtot, output_prefix, &
+      global_to_local_coordinate, coordinate_axis_y, coordinate_axis_zs, coordinate_index_interior, yt_global, &
+      crosssection_xy, crosssection_xz
+    use modstat_nc, only : lnetcdf, crosssection_dimensions, lcrosssection_add_slice_coordinate
+    use modsurfdata, only : isurf, zsoilc
     use modlsm,     only : lags
-    use modlsmdata, only : tile, nlu
+    use modlsmdata, only : tile, nlu, z_soil
     use fortran_support, only : nnml_output
 
     implicit none
@@ -144,20 +146,31 @@ contains
 
       if (.not. lnetcdf) return
 
-      if (crossplane_local >= 2 .and. crossplane_local <= j1) then
+      if (crossplane_class == coordinate_index_interior) then
+        call crosssection_dimensions(crosssection_xz, scalar_dims=scalar_dims, soil=.true., &
+                   add_slice_coordinate=lcrosssection_add_slice_coordinate)
         write(cloc, '(i4.4)') crossplane_global
-        loc = y0 + dy * (crossplane_global - 1) + 0.5_field_r * dy
-        soil_xz_file = cross_section_file_t(trim(output_prefix)//'lsmcrossxz.'//cloc, nx=itot, nzs=ksoilmax, loc=loc, lgpu=.false.)
-        call soil_xz_file%add_var('tsoil', 'xz crosssection of the Soil temperature', 'K', 't0tts')
-        call soil_xz_file%add_var('phiw', 'xz crosssection of the Soil moisture', 'm3/m3', 't0tts')
+        loc = yt_global(crossplane_global)
+        soil_xz_file = cross_section_file_t(trim(output_prefix)//'lsmcrossxz.'//cloc, nx=itot, nzs=ksoilmax, &
+                    loc=loc, lgpu=.false., slice_axis=coordinate_axis_y)
+        call soil_xz_file%add_var('tsoil', 'xz crosssection of the Soil temperature', 'K', scalar_dims)
+        call soil_xz_file%add_var('phiw', 'xz crosssection of the Soil moisture', 'm3/m3', scalar_dims)
         call add_output_file(soil_xz_file, dtav, soil_xz_file_id)
         soil_xz_enabled = .true.
       end if
 
       write(cheight, '(i4.4)') crossheight
-      soil_xy_file = cross_section_file_t(trim(output_prefix)//'lsmcrossxy.'//cheight, nx=itot, ny=jtot, lgpu=.false.)
-      call soil_xy_file%add_var('tsoil', 'xy crosssection of the Soil temperature', 'K', 'tt0t')
-      call soil_xy_file%add_var('phiw', 'xy crosssection of the Soil moisture', 'm3/m3', 'tt0t')
+      if (isurf == 1) then
+        loc = zsoilc(crossheight)
+      else
+        loc = z_soil(crossheight)
+      end if
+      soil_xy_file = cross_section_file_t(trim(output_prefix)//'lsmcrossxy.'//cheight, nx=itot, ny=jtot, &
+                  loc=loc, lgpu=.false., slice_axis=coordinate_axis_zs)
+      call crosssection_dimensions(crosssection_xy, scalar_dims=scalar_dims, soil=.true., &
+                   add_slice_coordinate=lcrosssection_add_slice_coordinate)
+      call soil_xy_file%add_var('tsoil', 'xy crosssection of the Soil temperature', 'K', scalar_dims)
+      call soil_xy_file%add_var('phiw', 'xy crosssection of the Soil moisture', 'm3/m3', scalar_dims)
       call add_output_file(soil_xy_file, dtav, soil_xy_file_id)
       soil_xy_enabled = .true.
     end if

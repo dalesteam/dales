@@ -299,6 +299,7 @@ save
       integer, parameter :: coordinate_axis_x = 1
       integer, parameter :: coordinate_axis_y = 2
       integer, parameter :: coordinate_axis_z = 3
+      integer, parameter :: coordinate_axis_zs = 4
       integer, parameter :: coordinate_index_interior = 0
       integer, parameter :: coordinate_index_ghost = 1
       integer, parameter :: coordinate_index_nonlocal = 2

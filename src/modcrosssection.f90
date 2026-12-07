@@ -25,9 +25,9 @@ module modcrosssection
                                rk3step, checknamelisterror, dx, dy, zf, x0, y0, output_prefix, &
                                xt_global, yt_global, &
                                global_to_local_coordinate, &
-                               coordinate_axis_x, coordinate_axis_y, coordinate_index_interior, &
+                               coordinate_axis_x, coordinate_axis_y, coordinate_axis_z, coordinate_index_interior, &
                                crosssection_xy, crosssection_xz, crosssection_yz
-  use modstat_nc,        only: crosssection_dimensions, lcrosssection_coordinate
+  use modstat_nc,        only: crosssection_dimensions, lcrosssection_add_slice_coordinate
   use modtracers,        only: tracer_prop
   use modnetcdf_file_t,  only: cross_section_file_t
   use modstat_nc_files,  only: add_output_file, is_sampling_timestep
@@ -163,14 +163,16 @@ contains
         write(cloc, '(i4.4)') crossheight(k)
         loc = zf(crossheight(k))
         xy_files(ifile) = cross_section_file_t(trim(output_prefix)//'crossxy.'//cloc, nx=itot, &
-                                               ny=jtot, loc=loc, lgpu=.true.)
+                                               ny=jtot, loc=loc, lgpu=.true., slice_axis=coordinate_axis_z)
         call add_output_file(xy_files(ifile), dtav, xy_file_ids(ifile))
       end if
     end do
 
     do ifile = 1, nxy
       call crosssection_dimensions(crosssection_xy, u_dims, v_dims, w_dims, scalar_dims, &
-                                   slice_coordinate=lcrosssection_coordinate)
+                                   add_slice_coordinate=lcrosssection_add_slice_coordinate)
+      ! u will be u(mttt) instead of u(mt0t) if add_slice_coordinate is true
+      ! so zt will be written to file. w will be w(ttmt) instead of w(tt0t)
       call xy_files(ifile)%add_var('u',    'xy crosssection of the west-east velocity',                 'm/s',     u_dims)
       call xy_files(ifile)%add_var('v',    'xy crosssection of the south-north velocity',               'm/s',     v_dims)
       call xy_files(ifile)%add_var('w',    'xy crosssection of the vertical velocity',                  'm/s',     w_dims)
@@ -198,14 +200,14 @@ contains
         write(cloc, '(i4.4)') crossplane(k)  ! 1-indexed global number
         loc = yt_global(crossplane(k))
         xz_files(ifile) = cross_section_file_t(trim(output_prefix)//'crossxz.'//cloc, nx=itot, &
-                                               nz=kmax, loc=loc, lgpu=.true.)
+                                               nz=kmax, loc=loc, lgpu=.true., slice_axis=coordinate_axis_y)
         call add_output_file(xz_files(ifile), dtav, xz_file_ids(ifile))
       end if
     end do
 
     do ifile = 1, nxz
       call crosssection_dimensions(crosssection_xz, u_dims, v_dims, w_dims, scalar_dims, &
-                                   slice_coordinate=lcrosssection_coordinate)
+                                   add_slice_coordinate=lcrosssection_add_slice_coordinate)
       call xz_files(ifile)%add_var('u',    'xz crosssection of the west-east velocity',                 'm/s',     u_dims)
       call xz_files(ifile)%add_var('v',    'xz crosssection of the south-north velocity',               'm/s',     v_dims)
       call xz_files(ifile)%add_var('w',    'xz crosssection of the vertical velocity',                  'm/s',     w_dims)
@@ -233,14 +235,14 @@ contains
         write(cloc, '(i4.4)') crossortho(k)  ! 1-indexed global number
         loc = xt_global(crossortho(k))
         yz_files(ifile) = cross_section_file_t(trim(output_prefix)//'crossyz.'//cloc, ny=jtot, &
-                                               nz=kmax, loc=loc, lgpu=.true.)
+                                               nz=kmax, loc=loc, lgpu=.true., slice_axis=coordinate_axis_x)
         call add_output_file(yz_files(ifile), dtav, yz_file_ids(ifile))
       end if
     end do
 
     do ifile = 1, nyz
       call crosssection_dimensions(crosssection_yz, u_dims, v_dims, w_dims, scalar_dims, &
-                                   slice_coordinate=lcrosssection_coordinate)
+                                   add_slice_coordinate=lcrosssection_add_slice_coordinate)
       call yz_files(ifile)%add_var('u',    'yz crosssection of the west-east velocity',                 'm/s',     u_dims)
       call yz_files(ifile)%add_var('v',    'yz crosssection of the south-north velocity',               'm/s',     v_dims)
       call yz_files(ifile)%add_var('w',    'yz crosssection of the vertical velocity',                  'm/s',     w_dims)

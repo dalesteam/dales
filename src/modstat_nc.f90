@@ -51,7 +51,7 @@ module modstat_nc
     integer :: deflate = 2           ! Deflate level for netCDF files (only for NETCDF4 format)
     logical :: lxychunk_tot = .false.  !< Use total domain size for xy chunking (default: left to NetCDF library)
     logical :: lxychunk_mpi = .false.  !< Use MPI subdomain size for xy chunking (default: left to NetCDF library)
-    logical :: lcrosssection_coordinate = .true.
+    logical :: lcrosssection_add_slice_coordinate = .true.
 
     integer, save :: timeID=0, ztID=0, zmID=0, xtID=0, xmID=0, ytID=0, ymID=0,ztsID=0, zqID=0, indexID=0
     real(kind=4) :: nc_fillvalue = -999.
@@ -116,6 +116,7 @@ module modstat_nc
 
 contains
 
+
   subroutine get_grid_dimension_codes(u_dims, v_dims, w_dims, scalar_dims)
     implicit none
 
@@ -127,20 +128,22 @@ contains
     scalar_dims = 'tttt'
   end subroutine get_grid_dimension_codes
 
-  subroutine crosssection_dimensions(plane, u_dims, v_dims, w_dims, scalar_dims, soil, slice_coordinate)
+  subroutine crosssection_dimensions(plane, u_dims, v_dims, w_dims, scalar_dims, soil, add_slice_coordinate)
     use modglobal, only: crosssection_xy, crosssection_xz, crosssection_yz
     implicit none
-    logical, intent(in), optional :: soil, slice_coordinate
+    logical, intent(in), optional :: soil, add_slice_coordinate
 
     integer, intent(in) :: plane
     character(len=*), intent(out), optional :: u_dims, v_dims, w_dims, scalar_dims
     character(len=4) :: base_u_dims, base_v_dims, base_w_dims, base_scalar_dims
-    logical :: lsoil, lslice_coordinate
+    logical :: lsoil, ladd_slice_coordinate
 
     lsoil = .false.
     if (present(soil)) lsoil = soil
-    lslice_coordinate = .false.
-    if (present(slice_coordinate)) lslice_coordinate = slice_coordinate
+  
+    ladd_slice_coordinate = .false.
+    if (present(add_slice_coordinate)) ladd_slice_coordinate = add_slice_coordinate
+  
     if (lsoil .and. (present(u_dims) .or. present(v_dims) .or. present(w_dims))) then
       call finish('modstat_nc/crosssection_dimensions', 'Soil cross sections only support scalar dimensions')
     end if
@@ -164,14 +167,19 @@ contains
     case default
       call finish('modstat_nc/crosssection_dimensions', 'Unknown cross-section plane')
     end select
-    if (lslice_coordinate) then
+
+    if (ladd_slice_coordinate) then
+      ! we replace the base dimension codes with the full grid dimension codes, so e.g. from 0ttt to tttt
       call get_grid_dimension_codes(base_u_dims, base_v_dims, base_w_dims, base_scalar_dims)
     end if
-    if (lsoil .and. plane /= crosssection_xy) then
+    
+    ! soil has tttts, but soil xy cross-section does not include the vertical dimension (why?)
+    if (lsoil .and. (plane /= crosssection_xy .or. ladd_slice_coordinate)) then
       if (present(scalar_dims)) scalar_dims = trim(base_scalar_dims)//'s'
     else
       if (present(scalar_dims)) scalar_dims = base_scalar_dims
     end if
+    ! no soil, so we return the determined dims
     if (.not. lsoil) then
       if (present(u_dims)) u_dims = base_u_dims
       if (present(v_dims)) v_dims = base_v_dims
@@ -190,7 +198,7 @@ contains
     integer             :: ierr
 
     namelist/NAMNETCDFSTATS/ &
-    lnetcdf, lsync, lclassic, lparallel, deflate, lxychunk_tot, lxychunk_mpi, lcrosssection_coordinate
+    lnetcdf, lsync, lclassic, lparallel, deflate, lxychunk_tot, lxychunk_mpi, lcrosssection_add_slice_coordinate
 
     if(myid==0)then
       open(ifnamopt,file=fname_options,status='old',iostat=ierr)
@@ -200,14 +208,14 @@ contains
       close(ifnamopt)
     end if
 
-    call D_MPI_BCAST(lnetcdf     ,1, 0,comm3d,mpierr)
-    call D_MPI_BCAST(lsync       ,1, 0,comm3d,mpierr)
-    call D_MPI_BCAST(lclassic    ,1, 0,comm3d,mpierr)
-    call D_MPI_BCAST(lparallel   ,1, 0,comm3d,mpierr)
-    call D_MPI_BCAST(deflate     ,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(lnetcdf    ,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(lsync      ,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(lclassic   ,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(lparallel  ,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(deflate    ,1, 0,comm3d,mpierr)
     call D_MPI_BCAST(lxychunk_tot,1, 0,comm3d,mpierr)
     call D_MPI_BCAST(lxychunk_mpi,1, 0,comm3d,mpierr)
-    call D_MPI_BCAST(lcrosssection_coordinate,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(lcrosssection_add_slice_coordinate,1, 0,comm3d,mpierr)
 
     if (lxychunk_mpi .and. lxychunk_tot) then
       call finish(routine, "Can't have both lxychunk_mpi and lxychunk_tot set to true. Please choose one, or none.")
@@ -450,16 +458,27 @@ contains
     custom_chunking = (lxychunk_tot .or. lxychunk_mpi) .and. use_parallel
 
     ! These calls are allowed to fail - not all files have all dimensions
+    ! We also define collective access for the coordinate variables if using parallel netcdf, decreasing chances of hanging processes
     iret = nf90_inq_dimid(ncid,'time',timeId)
+    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, timeId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'xt',xtId)
+    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, xtId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'xm',xmId)
+    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, xmId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'yt',ytId)
+    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, ytId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'ym',ymId)
+    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, ymId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'zt',ztId)
+    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, ztId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'zm',zmId)
+    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, zmId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'zts',ztsId)
+    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, ztsId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'zq',zqId)
+    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, zqId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'index',indexId)
+    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, indexId, NF90_COLLECTIVE))
     iret = nf90_redef(ncid)
     dim_tt = (/ztId,timeId/)
     dim_mt = (/zmId,timeId/)
@@ -565,7 +584,7 @@ contains
         iret = nf90_inq_varid(ncid, trim(sx(n,1)), VarID)
         if (iret == 0) then
           ! var already exists, but we still need to set the parallel access mode if requested, as the mode is not stored in the file.
-          call nchandle_error(ncid,nf90_var_par_access(ncid, varid, NF90_COLLECTIVE))
+          call nchandle_error(ncid,nf90_var_par_access(ncid, VarID, NF90_COLLECTIVE))
         end if
       end do
     end if
@@ -573,6 +592,17 @@ contains
 
     contains
 
+    subroutine set_coordinate_collective(name)
+      character(*), intent(in) :: name
+      integer :: status, coordinate_varid
+
+      status = nf90_inq_varid(ncid, name, coordinate_varid)
+      if (status == nf90_noerr) then
+        call nchandle_error(nf90_var_par_access(ncid, coordinate_varid, NF90_COLLECTIVE))
+      else if (status /= nf90_enotvar) then
+        call nchandle_error(status)
+      end if
+    end subroutine set_coordinate_collective
 
     subroutine translate_chunk(dim_name, chunk, requires_chunking)
       ! translate_chunk lives inside define_nc, so we know the dim lengths already
@@ -779,64 +809,6 @@ contains
 
   end subroutine define_nc
 
-  subroutine define_crosssection_coordinate(ncid, nvar, names, grid_dims, axis, location, writer_rank)
-    use modglobal, only: dx, dy, zf, zh, coordinate_axis_x, coordinate_axis_y, coordinate_axis_z
-    implicit none
-    integer, intent(in)       :: ncid, nvar
-    integer, intent(in)       :: axis !< the axis for which we slice the crosssection. 1=x, 2=y, 3=z
-    integer, intent(in)       :: writer_rank
-    character(*), intent(in)  :: names(nvar,4), grid_dims(nvar,1)
-    real(field_r), intent(in) :: location
-
-    integer                   :: coordinate_ids(2), ivar, level
-    character(len=2)         :: coordinate_names(2)
-
-    real(field_r)             :: staggered_location
-    logical                   :: has_staggered
-
-    ! we want a yz variable to look like var(yt, zt, time)
-    ! var:coordinates = 'slice_x_m' for u, 'slice_x' otherwise
-    select case (axis)
-    case (coordinate_axis_x)
-      coordinate_names = ['xt', 'xm']
-      staggered_location = location - 0.5_field_r * dx
-    case (coordinate_axis_y)
-      coordinate_names = ['yt', 'ym']
-      staggered_location = location - 0.5_field_r * dy
-    case (coordinate_axis_z)
-      coordinate_names = ['zt', 'zm']
-      ! going to look up zh for prescribed zf later
-      staggered_location = location
-    case default
-      call finish(modname, 'Invalid cross-section axis')
-    end select
-
-    has_staggered = .false.
-    do ivar = 1, nvar
-      ! check if any of the vars are a (xm/ym/zm) variable
-      if (grid_dims(ivar,1)(axis:axis) == 'm') has_staggered = .true.
-    end do
-
-    ! crossxy, check which zm/zh belongs to our zt/zf
-    if (axis == coordinate_axis_z .and. has_staggered) then
-      level = findloc(zf, location, dim=1)
-      if (level == 0) call finish(modname, 'Cross-section height is not a full level')
-      staggered_location = zh(level)
-    end if
-
-    do ivar = 1, 2
-      call nchandle_error(nf90_inq_varid(ncid, coordinate_names(ivar), coordinate_ids(ivar)))
-    end do
-
-    if (NC_HAVE_PARALLEL .and. .not. lclassic) then
-      call nchandle_error(nf90_var_par_access(ncid, coordinate_ids(1), NF90_COLLECTIVE))
-      call nchandle_error(nf90_var_par_access(ncid, coordinate_ids(2), NF90_COLLECTIVE))
-    end if
-
-    call nchandle_error(nf90_put_var(ncid, coordinate_ids(1), [location]))
-    call nchandle_error(nf90_put_var(ncid, coordinate_ids(2), [staggered_location]))
-  end subroutine define_crosssection_coordinate
-
   subroutine redefine_nc(ncid)
   implicit none
     integer, intent(in) :: ncid
@@ -853,8 +825,8 @@ contains
    call nchandle_error(ncid,status)
  end subroutine exitstat_nc
 
- subroutine writestat_dims_nc(ncid, ncoarse, klow, proc, offset_x, offset_y, &
-                              x_vals, y_vals, z_vals, index_vals)
+  subroutine writestat_dims_nc(ncid, ncoarse, klow, proc, offset_x, offset_y, &
+                              x_vals, y_vals, z_vals, index_vals, zts_vals)
     ! optional arguments ncoarse (coarsegraining in the horizontal directions)
     !                    klow    (lower bound for z. Upper bound is taken from the size of the dimension)
     !                    proc    (if present and length on horizontal cooridinates is 1 include processor starting edges and center)
@@ -872,10 +844,10 @@ contains
     real(field_r), optional, intent(in) :: y_vals(:) !< Values of y-coordinates of cell centers.
     real(field_r), optional, intent(in) :: z_vals(:) !< Values of z-coordinates of cell centers.
     integer, optional, intent(in) :: index_vals(:) !< Values of z-coordinates of cell centers.
-    integer             :: i=0,iret,length,varid, nc
+    real(field_r), optional, intent(in) :: zts_vals(:) !< Values of soil coordinates of cell centers.
+    integer             :: i=0,iret,length,varid, nc, level
     integer             :: kl
     logical             :: lproc
-    logical             :: do_parallel = .false.
     integer             :: xstart(1), ystart(1)
     integer             :: index_start(1)
     logical             :: l_indexed
@@ -1040,7 +1012,9 @@ contains
       if (present(z_vals)) then
         allocate(dim_vals_t, dim_vals_m, source=z_vals)
         do i = 1, size(z_vals)
-          dim_vals_m(i) = zh(findloc(zf, z_vals(i), dim=1))
+          level = findloc(zf, z_vals(i), dim=1)
+          if (level == 0) call finish('modstat_nc/writestat_dims_nc', 'Cross-section height is not a full level')
+          dim_vals_m(i) = zh(level)
         end do
       else
         iret = nf90_inquire_dimension(ncid, ztid, len=length)
@@ -1056,7 +1030,10 @@ contains
       deallocate(dim_vals_t, dim_vals_m)
     end if
 
-    if (isurf==1) then
+    if (present(zts_vals)) then
+      call nchandle_error(nf90_inq_varid(ncid, 'zts', varid))
+      call nchandle_error(nf90_put_var(ncid, varid, zts_vals))
+    else if (isurf==1) then
       iret = nf90_inq_varid(ncid, 'zts', VarID)
       if (iret==0) iret = nf90_inquire_dimension(ncid, ztsID, len=length)
       if (iret==0) iret = nf90_put_var(ncid, varID, zsoilc(1:length),(/1/))
