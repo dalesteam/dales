@@ -42,7 +42,7 @@
 !! \endlatexonly
 module tstep
 use modtimer
-use modprecision, only: field_r
+use modprecision, only: field_r, longint
 implicit none
 
   ! Arrays for keeping track of maximum values
@@ -52,6 +52,53 @@ implicit none
 !  real, allocatable, dimension(:) :: ekhmax
 
 contains
+
+!> Return the next time boundary for an interval, in model ticks.
+function calc_next_time_from_interval(interval) result(next_time)
+  use modglobal, only: timee, btime, lstat_interval_from_cold_start
+  implicit none
+  integer(longint), intent(in) :: interval !< Time interval for which to calculate the next boundary (longint)
+  integer(longint) :: next_time, origin, elapsed
+
+  origin = 0
+  if (.not. lstat_interval_from_cold_start) origin = btime
+  if (interval <= 0) then
+    next_time = huge(next_time)
+    return
+  end if
+
+  elapsed = timee - origin
+  if (elapsed < 0) then
+    next_time = origin + interval
+  else
+    next_time = origin + (elapsed / interval + 1) * interval
+  end if
+end function calc_next_time_from_interval
+
+!> Limit the timestep to the earliest of one or more absolute (longint) times.
+subroutine limit_dt_to_time(next_times)
+  use modglobal, only: timee, dt_lim
+  implicit none
+  integer(longint), intent(in) :: next_times(:) !< Array of next absolute times to consider for limiting the timestep (longint)
+  integer(longint) :: time_to_next
+
+  time_to_next = minval(next_times) - timee
+  if (time_to_next > 0) dt_lim = min(dt_lim, time_to_next)
+end subroutine limit_dt_to_time
+
+!> Test if output is due on the selected cold-start or warm-start phase.
+function is_interval_due(interval) result(is_due)
+  use modglobal, only: timee, btime, lstat_interval_from_cold_start
+  implicit none
+  integer(longint), intent(in) :: interval
+  integer(longint) :: origin
+  logical :: is_due
+
+  origin = 0
+  if (.not. lstat_interval_from_cold_start) origin = btime
+  is_due = .false.
+  if (interval > 0 .and. timee > origin) is_due = mod(timee - origin, interval) == 0
+end function is_interval_due
 
 !> \brief Initializes the time stepping scheme.
 subroutine inittstep
@@ -160,6 +207,8 @@ subroutine tstep_update
           if (abs(courtotmax-courold)/courold<0.1 .and. (abs(peclettot-pecletold)/pecletold<0.1)) then
             spinup = .false.
           end if
+        else ! if pecletold <= 0 we don't didn't limit dt for stats writing...
+          dt = min(dt, dt_lim, idtmax)
         end if
         rdt = dble(dt)*tres
         dt_lim = timeleft

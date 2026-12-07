@@ -81,6 +81,7 @@
     !          8.1 exittilt: deacllocte variables                     !
     !-----------------------------------------------------------------|
 module modtilt
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
   use modglobal, only : longint
 implicit none
 PRIVATE
@@ -118,7 +119,7 @@ contains
   subroutine inittilt
     use modmpi,   only : myid,my_real,mpierr,comm3d,mpi_integer,mpi_logical,slabsum
     use modglobal,only : ifnamopt,ifoutput,fname_options,ifinput,cexpnr,&
-                         i1,j1,ih,jh,k1,iexpnr,cu,lmoist,timeav_glob, dtav_glob, dt_lim,btime,tres
+                         i1,j1,ih,jh,k1,iexpnr,cu,lmoist,timeav_glob, dtav_glob, tres
     use modstartup,only : irandom,randthl,krand,randomnize
     use fortran_support, only: nnml_output
     implicit none
@@ -153,8 +154,8 @@ contains
     idtav = dtav/tres
     itimeav = timeav/tres
 
-    tnext      = idtav   +btime
-    tnextwrite = itimeav +btime
+    tnext      = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
     nsamples = itimeav/idtav
     if(.not.(ltilted)) return
 
@@ -185,7 +186,7 @@ contains
         close (ifoutput)
       endif
 
-      dt_lim = min(dt_lim,tnext - timee)
+      call limit_dt_to_time([tnext])
 
     endif
 
@@ -462,24 +463,24 @@ contains
 !------------------------
 
   subroutine tiltstat
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step
     implicit none
     if (.not.(ltilted)) return
     if (.not.(lstat))   return
     if (rk3step/=3)     return
-    if(timee<tnext .and. timee<tnextwrite) then
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    if(.not. is_interval_due(idtav) .and. .not. is_interval_due(itimeav)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
-    if (timee>=tnext) then
-      tnext = tnext+idtav
+    if (is_interval_due(idtav)) then
+      tnext = calc_next_time_from_interval(idtav)
       call do_tiltstat
     end if
-    if (timee>=tnextwrite) then
-      tnextwrite = tnextwrite+itimeav
+    if (is_interval_due(itimeav)) then
+      tnextwrite = calc_next_time_from_interval(itimeav)
       call writetiltstat
     end if
-    dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    call limit_dt_to_time([tnext, tnextwrite])
   end subroutine tiltstat
 
 !------------------------

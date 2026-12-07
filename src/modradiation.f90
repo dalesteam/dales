@@ -27,6 +27,7 @@
 !
 
 module modradiation
+use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
 use modraddata
 use modtimer
 use modlogging, only: finish
@@ -227,7 +228,7 @@ contains
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
   subroutine radiation
     use modmpi, only: myid, MPI_Wtime
-    use modglobal, only : timee, dt_lim,rk3step,i1,ih,j1,jh,k1
+    use modglobal, only : timee,rk3step,i1,ih,j1,jh,k1
     use modfields, only : thlp
     use moduser,   only : rad_user
     use modradfull,only : radfull
@@ -240,12 +241,10 @@ contains
     real wtime
     integer :: i,j,k
 
-    if(timee<tnext .and. rk3step==3) then
-      dt_lim = min(dt_lim,tnext-timee)
-    end if
+    if (rk3step == 3) call limit_dt_to_time([tnext])
     call timer_tic('modradiation/radiation', 0)
-    if((itimerad==0 .or. timee>=tnext) .and. rk3step==1) then
-      tnext = tnext+itimerad
+    if((itimerad==0 .or. is_interval_due(itimerad)) .and. rk3step==1) then
+      if (itimerad > 0) tnext = calc_next_time_from_interval(itimerad)
 
       wtime = MPI_Wtime()
 

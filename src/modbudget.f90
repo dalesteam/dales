@@ -26,6 +26,7 @@
 !  Copyright 1993-2026 Delft University of Technology, Wageningen University, Utrecht University, KNMI
 !
 module modbudget
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
   use modprecision, only: field_r
   use modglobal, only : longint
   use modlogging, only: finish
@@ -80,7 +81,7 @@ contains
   subroutine initbudget
     use modmpi,    only : myid,mpierr, comm3d, D_MPI_BCAST
     use modglobal, only : dtmax,k1,ifnamopt,fname_options, ifoutput,cexpnr,dtav_glob,timeav_glob,&
-    ladaptive,dt_lim,btime,tres,lwarmstart,checknamelisterror,timee
+    ladaptive,tres,lwarmstart,checknamelisterror
     use modstat_nc, only : lnetcdf,define_nc,ncinfo,writestat_dims_nc
     use fortran_support, only: nnml_output
     use modgenstat, only : idtav_prof=>idtav, itimeav_prof=>itimeav,ncid_prof=>ncid
@@ -109,8 +110,8 @@ contains
     idtav = int(dtav / tres, kind=kind(idtav))
     itimeav = int(timeav / tres, kind=kind(itimeav))
 
-    tnext      = idtav   +btime
-    tnextwrite = itimeav +btime
+    tnext      = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
     nsamples = int(itimeav / idtav)
     if(.not.(lbudget)) return
 
@@ -118,7 +119,7 @@ contains
     call finish(routine, "turbulent budget statistics not supported on GPU")
 #endif
 
-    dt_lim = min(dt_lim,tnext - timee)
+    call limit_dt_to_time([tnext])
 
     if (abs(timeav/dtav-nsamples)>1e-4) then
       call finish(routine,  'timeav must be a integer multiple of dtav')
@@ -157,8 +158,8 @@ contains
     if (lnetcdf) then
       idtav = idtav_prof
       itimeav = itimeav_prof
-      tnext      = idtav+btime
-      tnextwrite = itimeav+btime
+      tnext      = calc_next_time_from_interval(idtav)
+      tnextwrite = calc_next_time_from_interval(itimeav)
       nsamples = int(itimeav / idtav)
       if (myid==0) then
          ! 1) the subgrid budget quantities are for the e12 variable = sqrt(TKE)
@@ -195,25 +196,25 @@ contains
 
 !> General routine, does the timekeeping
   subroutine budgetstat
-    use modglobal, only : rk3step,timee, dt_lim
+    use modglobal, only : rk3step
     implicit none
 
     if (.not. lbudget) return
     if (rk3step/=3) return
-    if(timee<tnext .and. timee<tnextwrite) then
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    if(.not. is_interval_due(idtav) .and. .not. is_interval_due(itimeav)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
-    if (timee>=tnext) then
-      tnext = tnext+idtav
+    if (is_interval_due(idtav)) then
+      tnext = calc_next_time_from_interval(idtav)
       call do_genbudget
       call do_gensbbudget
     end if
-    if (timee>=tnextwrite) then
-      tnextwrite = tnextwrite+itimeav
+    if (is_interval_due(itimeav)) then
+      tnextwrite = calc_next_time_from_interval(itimeav)
       call writebudget
     end if
-    dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    call limit_dt_to_time([tnext, tnextwrite])
   end subroutine budgetstat
 
 !> Performs the resolved budget calculations

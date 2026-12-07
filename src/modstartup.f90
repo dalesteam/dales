@@ -1353,6 +1353,7 @@ contains
   !  if trestart = 0, no periodic restart files will be written.
   subroutine writerestartfiles
     use modglobal, only : trestart,itrestart,tnextrestart,dt_lim,timee,timeleft,rk3step
+    use tstep, only: limit_dt_to_time
 #if defined(DALES_GPU)
     use modgpu, only: update_host
 #endif
@@ -1361,7 +1362,7 @@ contains
     if (timee == 0) return
     if (rk3Step/=3) return
 
-    if (timee<tnextrestart) dt_lim = min(dt_lim,tnextrestart-timee)
+    if (timee<tnextrestart) call limit_dt_to_time([tnextrestart])
 
     ! if trestart > 0, write a restartfile every trestart seconds and at the end
     ! if trestart = 0, write restart files only at the end of the simulation

@@ -26,6 +26,7 @@
 !  Copyright 1993-2026 Delft University of Technology, Wageningen University, Utrecht University, KNMI
 !
 module modstattend
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
   use modprecision, only : longint, field_r
   use modlogging, only: finish
 
@@ -56,7 +57,7 @@ contains
 subroutine initstattend
     use modmpi,   only : mpierr,comm3d,myid,D_MPI_BCAST
     use modglobal,only : cexpnr,dtmax,ifnamopt,fname_options,k1,dtav_glob,timeav_glob,&
-    ladaptive, dt_lim,btime,tres,ifoutput,lwarmstart,checknamelisterror,timee
+    ladaptive,tres,ifoutput,lwarmstart,checknamelisterror
     use modstat_nc, only : lnetcdf, open_nc,define_nc,ncinfo,nctiminfo,writestat_dims_nc
     use modgenstat, only : ncid_prof=>ncid
     use fortran_support, only: nnml_output
@@ -88,11 +89,11 @@ subroutine initstattend
     idtav = int(dtav / tres, kind=kind(idtav))
     itimeav = int(timeav / tres, kind=kind(itimeav))
 
-    tnext      = idtav   +btime
-    tnextwrite = itimeav +btime
+    tnext      = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
     nsamples = int(itimeav / idtav)
     if(.not.(ltend)) return
-    dt_lim = min(dt_lim,tnext - timee)
+    call limit_dt_to_time([tnext])
 
     if (.not. ladaptive .and. abs(dtav/dtmax-nint(dtav/dtmax))>1e-4) then
       call finish(routine, 'dtav should be a integer multiple of dtmax')
@@ -131,8 +132,8 @@ subroutine initstattend
     idtav = int(dtav / tres, kind=kind(idtav))
     itimeav = int(timeav / tres, kind=kind(itimeav))
 
-    tnext      = idtav   +btime
-    tnextwrite = itimeav +btime
+    tnext      = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
     nsamples = int(itimeav / idtav)
      if (myid==0) then
         fname(10:12) = cexpnr
@@ -192,7 +193,7 @@ subroutine initstattend
 !> Performs the statistics, keeps track of what the tendencies were last time, and what they are this time.
   subroutine stattend(tendterm,lastterm)
     use modmpi,    only : slabsum
-    use modglobal, only : ih,jh,i1,j1,k1,rk3step,timee,dt_lim,ijtot
+    use modglobal, only : ih,jh,i1,j1,k1,rk3step,ijtot
     use modfields, only : up,vp,wp,thlp,qtp
     implicit none
     integer, intent(in)           :: tendterm !< name of the term to write down
@@ -200,8 +201,8 @@ subroutine initstattend
     real(field_r), dimension(:),allocatable :: avfield
     if (.not.(ltend)) return
     if (rk3step/=3) return
-    if(timee<tnext) then
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    if(.not. is_interval_due(idtav)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
     allocate(avfield(k1))
@@ -233,7 +234,7 @@ subroutine initstattend
 
     if (present(lastterm)) then
     if (lastterm) then
-      tnext = tnext+idtav
+      tnext = calc_next_time_from_interval(idtav)
       upmn  = upmn  + upav /nsamples/ijtot
       vpmn  = vpmn  + vpav /nsamples/ijtot
       wpmn  = wpmn  + wpav /nsamples/ijtot
@@ -244,11 +245,11 @@ subroutine initstattend
       wpav  = 0.0
       qtpav  = 0.0
       thlpav  = 0.0
-      if (timee>=tnextwrite) then
-        tnextwrite = tnextwrite+itimeav
+      if (is_interval_due(itimeav)) then
+        tnextwrite = calc_next_time_from_interval(itimeav)
         call writestattend
       end if
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+      call limit_dt_to_time([tnext, tnextwrite])
     end if
     end if
 

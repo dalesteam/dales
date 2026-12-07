@@ -28,13 +28,15 @@
 !
 module modchecksim
 
+  use tstep, only: is_interval_due, calc_next_time_from_interval
+
   use, intrinsic :: iso_fortran_env, only: real64, real32
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 
   use fortran_support, only: int2string, real2string
   use modprecision,    only: field_r
   use modglobal,       only: longint, i1, j1,ih, jh, ijtot, kmax, dtmax, dx, dy, dzf, dzh, &
-                             dt_reason, ifnamopt, checknamelisterror, tres, btime, &
+                             dt_reason, ifnamopt, checknamelisterror, tres, &
                              ladaptive, timee, rtimee, rk3step, rdt, fname_options, timeleft, ntrun
   use modfields,       only: u0, v0, w0, qt0, thl0, e120, qtp, thlp, rhobf, rhobh
   use modsubgriddata,  only: ekm
@@ -142,7 +144,7 @@ contains
     end if
 
     itcheck = floor(tcheck / tres)
-    tnext = itcheck + btime
+    tnext = calc_next_time_from_interval(itcheck)
 
     allocate(courx(kmax), coury(kmax), courz(kmax), courtot(kmax), peclettot(kmax))
 
@@ -188,11 +190,11 @@ contains
     dtmn = dtmn + rdt
     ndt = ndt + 1
 
-    if (timee < tnext) return
+    if (.not. is_interval_due(itcheck)) return
 
     call timer_tic('modchecksim/checksim', 0)
 
-    tnext = tnext+itcheck
+    tnext = calc_next_time_from_interval(itcheck)
     dtmn  = dtmn / ndt
 
     if (myid == 0) then

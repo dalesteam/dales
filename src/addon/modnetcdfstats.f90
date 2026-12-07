@@ -22,6 +22,7 @@ module modnetcdfstats
 
 use modglobal
 use modstat_nc, only: nchandle_error
+use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
 
 implicit none
 private
@@ -29,7 +30,8 @@ public :: initnetcdfstats, netcdfstats, exitnetcdfstats
 
 save
   !namelist variables
-  real                 :: dtav,tnext
+  real                 :: dtav
+  longint              :: tnext
   logical              :: lnetcdf  = .false.
   integer              :: ncklimit = 60
 
@@ -108,6 +110,7 @@ contains
     integer             :: status
     character(len = 20) :: ncfile
     integer             :: n, ierr
+    longint             :: idtav
     character(20)       :: name
 
     namelist/NAMNETCDFSTATS/ &
@@ -126,8 +129,9 @@ contains
     call MPI_BCAST(ncklimit   ,1,MPI_INTEGER, 0,comm3d,mpierr)
 
     if(.not.(lnetcdf)) return
-    tnext = dtav-1e-6
-    dt_lim = min(dt_lim,tnext - timee)
+    idtav = int(dtav/tres, kind=longint)
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
 
     if (.not. ladaptive .and. abs(dtav/dtmax-nint(dtav/dtmax))>1e-4) then
       stop 'NETCDFSTATS: dtav should be a integer multiple of dtmax'
@@ -205,12 +209,12 @@ contains
     if (rk3step/=3) return
     if (rk3step/=3) return
     if (timee==0) return
-    if(timee<tnext) then
-      dt_lim = min(dt_lim,tnext-timee)
+    if(.not. is_interval_due(int(dtav/tres, kind=longint))) then
+      call limit_dt_to_time([int(tnext, kind=longint)])
       return
     end if
-    tnext = tnext+dtav
-    dt_lim = min(dt_lim,tnext - timee)
+    tnext = real(calc_next_time_from_interval(int(dtav/tres, kind=longint)), kind=kind(tnext))
+    call limit_dt_to_time([int(tnext, kind=longint)])
 
     call do_netcdfstats
     nccall = nccall + 1

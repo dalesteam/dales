@@ -31,6 +31,7 @@
 !
 
 module modparticles
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
   use modglobal, only : longint
 implicit none
 PRIVATE
@@ -87,7 +88,7 @@ contains
   subroutine initparticles
     use modmpi,   only : myid,my_real,mpierr,comm3d,mpi_integer,mpi_logical,nprocs
     use modglobal,only : ifnamopt,fname_options,ifinput,dtmax,cexpnr,&
-                         dx,dy,dzf,zh,kmax,k1,iexpnr,timee,ysize,dt_lim,btime,rtimee,tres
+                         dx,dy,dzf,zh,kmax,k1,iexpnr,ysize,rtimee,tres
     use fortran_support, only: nnml_output
 
     implicit none
@@ -139,13 +140,15 @@ contains
       if(lstat) then
         idtav = dtav/tres
         itimeav = timeav/tres
-        itimedump = timedump/tres
-
-        tnext      = idtav   +btime
-        tnextwrite = itimeav +btime
+        tnext      = calc_next_time_from_interval(idtav)
+        tnextwrite = calc_next_time_from_interval(itimeav)
         nsamples = itimeav/idtav
-        tnextdump  = itimedump+btime
-        dt_lim = min(dt_lim,tnext - timee)
+        call limit_dt_to_time([tnext, tnextwrite])
+      end if
+      if (ldump) then
+        itimedump = timedump/tres
+        tnextdump = calc_next_time_from_interval(itimedump)
+        call limit_dt_to_time([tnextdump])
       end if
 
     allocate(fsm(k1))
@@ -536,7 +539,7 @@ contains
 
 
   subroutine statistics
-    use modglobal, only : kmax,k1,zf,dx,dy,dzf,ifoutput,cexpnr,timee,dt_lim,cu,cv
+    use modglobal, only : kmax,k1,zf,dx,dy,dzf,ifoutput,cexpnr,timee,cu,cv
     use modmpi,    only : comm3d,mpierr,mpi_sum,my_real,mpi_integer,myid
     implicit none
 
@@ -563,8 +566,8 @@ contains
 
 
     if (.not. lstat) return
-    if(timee<tnext .and. timee<tnextwrite) then
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    if(.not. is_interval_due(idtav) .and. .not. is_interval_due(itimeav)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
 
@@ -599,9 +602,9 @@ contains
     w2sgsavl = 0
     tkesgsavl = 0
 
-    if (timee>=tnext) then
-      tnext = tnext+idtav
-      dt_lim = minval((/dt_lim,tnext-timee/))
+    if (is_interval_due(idtav)) then
+      tnext = calc_next_time_from_interval(idtav)
+      call limit_dt_to_time([tnext])
       particle =>head
       do while (associated(particle))
 
@@ -645,8 +648,9 @@ contains
 
     end if
 
-    if (timee>=tnextwrite) then
-      tnextwrite = tnextwrite+itimeav
+    if (is_interval_due(itimeav)) then
+      tnextwrite = calc_next_time_from_interval(itimeav)
+      call limit_dt_to_time([tnextwrite])
 
       !normalization
       where (nrparticlesav>0)
@@ -746,7 +750,7 @@ contains
  !*****************************************************************************
   subroutine writeparticles
     use modmpi,    only : myid,cmyid
-    use modglobal, only :  i2,jmax,j2,k1,dx,dy,dzf,dzh,zf,zh,es0,tmelt,rlv,rd,rv,cp,bt,at,cexpnr,ifoutput,timee,rtimee,dt_lim
+    use modglobal, only :  i2,jmax,j2,k1,dx,dy,dzf,dzh,zf,zh,es0,tmelt,rlv,rd,rv,cp,bt,at,cexpnr,ifoutput,rtimee
     use modfields, only : qtm,thlm,presf, exnf
     use modsurfdata,only: thvs,thls,qts
     implicit none
@@ -761,13 +765,14 @@ contains
     ndata=npartdump
 
     if (.not. ldump) return
-    if(timee<tnextdump) then
-      dt_lim = minval((/dt_lim,tnextdump-timee/))
+    if(.not. is_interval_due(itimedump)) then
+      call limit_dt_to_time([tnextdump])
       return
     end if
 
-    if (timee>=tnextdump) then
-      tnextdump =tnextdump + itimedump
+    if (is_interval_due(itimedump)) then
+      tnextdump = calc_next_time_from_interval(itimedump)
+      call limit_dt_to_time([tnextdump])
       allocate (partdata(ndata,nplisted))
       allocate (partids(nplisted))
 
@@ -919,7 +924,7 @@ contains
   subroutine sgshelpvar(particle)
 
 
-    use modglobal,  only : dx,dy,dzf,zf,zh,dzh,grav,delta,timee,rdt
+    use modglobal,  only : dx,dy,dzf,zf,zh,dzh,grav,delta,rdt
     use modfields,  only : dthvdz
     use modsubgriddata, only : ce1, ce2, cn
     use modsurfdata,only : thvs

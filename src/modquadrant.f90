@@ -26,6 +26,7 @@
 !  Copyright 1993-2026 Delft University of Technology, Wageningen University, Utrecht University, KNMI, Max Planck Institute for Chemistry
 !
 module modquadrant
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
 
 use modglobal, only : longint
 use modlogging, only: finish
@@ -65,7 +66,7 @@ contains
   subroutine initquadrant
     use modmpi,    only : comm3d,mpierr,myid,D_MPI_BCAST
     use modglobal, only : ladaptive, dtmax,ifnamopt,fname_options,kmax,   &
-                           dtav_glob,btime,tres,cexpnr,ifoutput,nsv,lwarmstart,checknamelisterror
+                           dtav_glob,tres,cexpnr,ifoutput,nsv,lwarmstart,checknamelisterror
     use modstat_nc, only : lnetcdf,define_nc,ncinfo,open_nc,define_nc,ncinfo,nctiminfo,writestat_dims_q_nc
     use fortran_support, only: nnml_output
     implicit none
@@ -121,8 +122,8 @@ contains
 
     idtav = int(dtav / tres, kind=kind(idtav))
     itimeav = int(timeav / tres, kind=kind(itimeav))
-    tnext            = idtav   + btime
-    tnextwrite       = itimeav + btime
+    tnext            = calc_next_time_from_interval(idtav)
+    tnextwrite       = calc_next_time_from_interval(itimeav)
 
     if (abs(timeav/dtav-nint(timeav/dtav))>1e-4) then
       call finish(routine,  'timeav must be a integer multiple of dtav')
@@ -295,25 +296,25 @@ contains
 
 !> General routine, does the timekeeping
   subroutine quadrant
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step
     implicit none
     if(.not. lquadrant) return
     if (rk3step/=3) return
-    if(timee<tnext .and. timee<tnextwrite) then
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    if(.not. is_interval_due(idtav) .and. .not. is_interval_due(itimeav)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
-    if (timee>=tnext) then
-      tnext = tnext+idtav
+    if (is_interval_due(idtav)) then
+      tnext = calc_next_time_from_interval(idtav)
       do isamp = 1,isamptot
         call doquadrant
       end do
     end if
-    if (timee>=tnextwrite) then
-      tnextwrite = tnextwrite+itimeav
+    if (is_interval_due(itimeav)) then
+      tnextwrite = calc_next_time_from_interval(itimeav)
       call writequadrant
     end if
-    dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    call limit_dt_to_time([tnext, tnextwrite])
 
   return
   end subroutine quadrant

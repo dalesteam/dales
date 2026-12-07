@@ -20,6 +20,7 @@
 !
 module modheterostats
 
+use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
 use modglobal, only: nsv, kmax,longint
 use modlogging, only: finish
 use modstat_nc, only: nchandle_error
@@ -120,8 +121,8 @@ contains
 #endif
 
     idtav = int(dtav / tres, kind=kind(idtav))
-    tnext = idtav+btime
-    dt_lim = min(dt_lim,tnext - timee)
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
 
     if (.not. ladaptive .and. abs(dtav/dtmax-nint(dtav/dtmax))>1e-4) then
       call finish(routine, 'HETEROSTATS: dtav should be a integer multiple of dtmax')
@@ -248,18 +249,18 @@ contains
 
   subroutine heterostats
 
-    use modglobal, only : rk3step,dt_lim,timee
+    use modglobal, only : rk3step,timee
     implicit none
 
     if (.not. lheterostats) return
     if (rk3step/=3) return
     if (timee==0) return
-    if(timee<tnext) then
-      dt_lim = min(dt_lim,tnext-timee)
+    if(.not. is_interval_due(idtav)) then
+      call limit_dt_to_time([tnext])
       return
     end if
-    tnext = tnext+idtav
-    dt_lim = min(dt_lim,tnext-timee)
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
 
     call do_heterostats
     nccall = nccall + 1
