@@ -290,20 +290,20 @@ contains
           call nchandle_error(ncid,nf90_put_att(ncID,VarID,'units','1'))
           if (present(n1)) then
             if (n1 > 0) then
-              call nchandle_error(ncid,nf90_def_var(ncID,'xt',NF90_FLOAT,indexID,VarID))
+              call nchandle_error(ncid,nf90_def_var(ncID,'xt',NF90_FLOAT,xtID,VarID))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'long_name','West-East displacement of cell centers'))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'units','m'))
-              call nchandle_error(ncid,nf90_def_var(ncID,'xm',NF90_FLOAT,indexID,VarID))
+              call nchandle_error(ncid,nf90_def_var(ncID,'xm',NF90_FLOAT,xmID,VarID))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'long_name','West-East displacement of cell edges'))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'units','m'))
             end if
           end if
           if (present(n2)) then
             if (n2 > 0) then
-              call nchandle_error(ncid,nf90_def_var(ncID,'yt',NF90_FLOAT,indexID,VarID))
+              call nchandle_error(ncid,nf90_def_var(ncID,'yt',NF90_FLOAT,ytID,VarID))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'long_name','South-North displacement of cell centers'))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'units','m'))
-              call nchandle_error(ncid,nf90_def_var(ncID,'ym',NF90_FLOAT,indexID,VarID))
+              call nchandle_error(ncid,nf90_def_var(ncID,'ym',NF90_FLOAT,ymID,VarID))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'long_name','South-North displacement of cell edges'))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'units','m'))
             end if
@@ -441,7 +441,7 @@ contains
                       dim_tts(2)=0,dim_t0tts(3)=0,dim_0ttts(3)=0,dim_tttts(4)=0,dim_qt(2)=0,dim_tttts_slurb(4)=0, &
                       dim_it(2)=0, dim_izt(3)=0, dim_izmt(3)=0, dim_izst(3)=0
 
-    integer :: iret, n, VarID
+    integer :: iret, n, VarID, nvars
 
     logical :: use_parallel !< whether we want to use parallel netcdf output
 
@@ -460,25 +460,15 @@ contains
     ! These calls are allowed to fail - not all files have all dimensions
     ! We also define collective access for the coordinate variables if using parallel netcdf, decreasing chances of hanging processes
     iret = nf90_inq_dimid(ncid,'time',timeId)
-    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, timeId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'xt',xtId)
-    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, xtId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'xm',xmId)
-    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, xmId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'yt',ytId)
-    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, ytId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'ym',ymId)
-    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, ymId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'zt',ztId)
-    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, ztId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'zm',zmId)
-    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, zmId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'zts',ztsId)
-    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, ztsId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'zq',zqId)
-    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, zqId, NF90_COLLECTIVE))
     iret = nf90_inq_dimid(ncid,'index',indexId)
-    if (use_parallel.and.iret == 0) call nchandle_error(nf90_var_par_access(ncid, indexId, NF90_COLLECTIVE))
     iret = nf90_redef(ncid)
     dim_tt = (/ztId,timeId/)
     dim_mt = (/zmId,timeId/)
@@ -578,31 +568,18 @@ contains
       !on Fugaku with netCDF-Fortran 4.5.2, netCDF 4.7.3
 
     end do
-    ! a new loop over all variables, ensuring we're in the right collective state. this is always necessary, even if the file already exists.
+    ! a new loop over all variables, ensuring we're in the right collective state. this is always necessary, even if the file already exists, as the access mode is only defined on the opened file, and not stored on disk.
     if (use_parallel) then
-      do n=1,nVar
-        iret = nf90_inq_varid(ncid, trim(sx(n,1)), VarID)
-        if (iret == 0) then
-          ! var already exists, but we still need to set the parallel access mode if requested, as the mode is not stored in the file.
-          call nchandle_error(ncid,nf90_var_par_access(ncid, VarID, NF90_COLLECTIVE))
-        end if
+      ! we not only loop over data vars, but also coordinate vars, just to be safe.
+      iret = nf90_inquire(ncid, nVariables=nvars)
+      ! in netCDF, varID's are assigned sequentially starting from 1
+      do n=1,nvars
+          call nchandle_error(ncid,nf90_var_par_access(ncid, n, NF90_COLLECTIVE))
       end do
     end if
     iret= nf90_enddef(ncID)
 
     contains
-
-    subroutine set_coordinate_collective(name)
-      character(*), intent(in) :: name
-      integer :: status, coordinate_varid
-
-      status = nf90_inq_varid(ncid, name, coordinate_varid)
-      if (status == nf90_noerr) then
-        call nchandle_error(nf90_var_par_access(ncid, coordinate_varid, NF90_COLLECTIVE))
-      else if (status /= nf90_enotvar) then
-        call nchandle_error(status)
-      end if
-    end subroutine set_coordinate_collective
 
     subroutine translate_chunk(dim_name, chunk, requires_chunking)
       ! translate_chunk lives inside define_nc, so we know the dim lengths already
