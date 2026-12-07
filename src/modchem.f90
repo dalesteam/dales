@@ -1,5 +1,4 @@
 module modchem
-  use tstep, only: calc_next_time_from_interval, is_interval_due
 ! version 1.0  3 chem_components on input and  4 on output but only integer coefficients.
 ! version 1.1  4 chem_components on input and 4 on output real on output allowed
 ! 2009_07_09 bug fixed wrong coefficients
@@ -236,7 +235,7 @@ save
 contains
 !-----------------------------------------------------------------------------------------
 SUBROUTINE initchem
-  use modglobal,   only : i1,j1,nsv, ifnamopt, fname_options, ifoutput, cexpnr,timeav_glob,tres,lwarmstart,checknamelisterror
+  use modglobal,   only : i1,j1,nsv, ifnamopt, fname_options, ifoutput, cexpnr,timeav_glob,btime,tres,lwarmstart,checknamelisterror
   use modmpi,      only : myid, comm3d, mpierr, D_MPI_BCAST
   use modsurfdata, only : lCHon ! TODO: duplicate of lchem: remove?
   use fortran_support, only: nnml_output
@@ -297,7 +296,7 @@ SUBROUTINE initchem
 #endif
 
   itimeav = int(timeav_glob/tres, kind=kind(itimeav))
-  tnextwrite = calc_next_time_from_interval(itimeav)
+  tnextwrite = itimeav+btime
   switch = .false.
 
   nchsp_tmp = 0
@@ -1070,8 +1069,8 @@ implicit none
   !!!! in twostep2 we use them as y(:,:,:,1:nchsp)
   !!!! they may be starting at XX but we access them with index 1 to nchsp
   call twostep2(svm(:,:,:,firstchem:lastchem))
-  if (is_interval_due(itimeav)) then
-    tnextwrite = calc_next_time_from_interval(itimeav)
+  if (timee >= tnextwrite ) then
+    tnextwrite = tnextwrite + itimeav
   endif
 end subroutine twostep
 
@@ -1165,7 +1164,7 @@ implicit none
     endif
   endif
 
-  if(lchmovie .and. is_interval_due(idtchmovie)) then
+  if(lchmovie .and. mod(timee,idtchmovie)==0 ) then
     allocate(k3d(2:i1,2:j1,kmax,tnor+2))  !2 extra for T_abs and convppb
     allocate(ybegin(2-ih:i1+ih,2-jh:j1+jh,k1,nchsp))
     ybegin = y
@@ -1306,7 +1305,7 @@ implicit none
 
 
   if (lsegr .EQV. .true.) then
-    if(is_interval_due(itimeav)) then
+    if(timee>=tnextwrite) then
       we_temp = we
       zi_temp = ziold
       call calcblheight
@@ -1571,11 +1570,11 @@ implicit none
           write(ifoutput,'(//)')
         close(ifoutput)
       endif !(myid == 0)
-    endif
+    endif   !timee>=tnextwrite
   endif     !lsegr .EQV. .true.
 
 
-  if(is_interval_due(itimeav)) then
+  if( timee>=tnextwrite) then
     allocate (writearrayg(k1,tnor+2))
     writearrayg = 0.
     do n=1,tnor+2
@@ -1601,7 +1600,7 @@ implicit none
     deallocate(writearrayg)
   endif
 
-  if (lchmovie .and. is_interval_due(idtchmovie)) then
+  if (lchmovie .and. (mod(timee,idtchmovie)==0 )) then
     call chemmovie(ybegin)
     deallocate(k3d,ybegin)
   endif
@@ -1662,7 +1661,7 @@ end subroutine FIT
 !XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
 subroutine calc_K(k)
-use modglobal, only :rlv, cp, i1,j1, imax,jmax
+use modglobal, only :rlv, cp, i1,j1, imax,jmax,timee
 use modfields, only :thl0,exnf,ql0,presf,svm
 implicit none
   character(len=*), parameter :: routine = modname//'/calc_K'
@@ -1682,27 +1681,27 @@ implicit none
     convppb(:,:) = Avogrado * 1.e-9 * 1e-6 * (p_ref/100) / (8.314e-2 * t_ref)
   endif
 
-  if (lchmovie .and. is_interval_due(idtchmovie)) then
+  if (lchmovie .and. (mod(timee,idtchmovie)==0)) then
     k3d(:,:,k,tnor+1) = T_abs
     k3d(:,:,k,tnor+2) = convppb
   endif
 
-  if(is_interval_due(itimeav)) then
+  if( timee>=tnextwrite) then
      writearray(k,tnor+1)=sum(T_abs)/(imax*jmax)
      writearray(k,tnor+2)=sum(convppb)/(imax*jmax)
   endif
 
-  if( lchmovie .and. is_interval_due(idtchmovie)) then
+  if( lchmovie .and. (mod(timee,idtchmovie)==0)) then
      writearray(k,tnor+1)=sum(T_abs)/(imax*jmax)
      writearray(k,tnor+2)=sum(convppb)/(imax*jmax)
   endif
 
   do i=1, tnor
     if (RC(i)%RadDep == 1 ) then
-      if (is_interval_due(itimeav)) then
+      if (timee>=tnextwrite) then
         writearray(k,i) = sum(keff(:,:,RC(i)%Kindex,k))/(imax*jmax)
       endif
-      if( lchmovie .and. is_interval_due(idtchmovie)) then
+      if( lchmovie .and. (mod(timee,idtchmovie)==0)) then
         k3d(:,:,k,i) = keff(:,:,RC(i)%Kindex,k)
       endif
       !do nothing this is done in ratech
@@ -1738,14 +1737,14 @@ implicit none
         call finish(routine, 'Unknown function specified')
       end select
 
-      if(is_interval_due(itimeav)) then
+      if( timee>=tnextwrite) then
         writearray(k,i)=sum(keffT(:,:,RC(i)%Kindex))/(imax*jmax)
 !        if (lsegrk .EQV. .true.) then
 !          keffT3D(:,:,:,k) = keffT(:,:,:)
 !        endif
       endif
 
-      if (lchmovie .and. is_interval_due(idtchmovie)) then
+      if (lchmovie .and. (mod(timee,idtchmovie)==0)) then
         k3d(:,:,k,i) = keffT(:,:,RC(i)%Kindex)
       endif
     endif
@@ -1788,7 +1787,7 @@ subroutine ratech
 !-----------------------------------------------------------------
 !
 
-  use modglobal, only : i1,j1,kmax,pi,xtime,rtimee,xday,xlat,xlon, &
+  use modglobal, only : i1,j1,kmax,pi,xtime,timee,rtimee,xday,xlat,xlon, &
                         zf,dzf,ijtot,ifoutput,cexpnr
   use modfields, only : qt0, ql0 ,rhof
   use modmpi,    only : myid, comm3d, mpierr, mpi_max,  mpi_sum &
@@ -1993,7 +1992,7 @@ subroutine ratech
   endif !ql0(:,:,:) = 0
 
 
-  if(is_interval_due(itimeav)) then
+  if(timee>=tnextwrite) then
      ztopmaxl = ztopmax
      zbasesuml = zbasesum
      zbasecountl = zbasecount

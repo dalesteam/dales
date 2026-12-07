@@ -115,7 +115,7 @@ contains
 
 
   subroutine initstat_nc
-    use modglobal, only : ifnamopt,fname_options,checknamelisterror,lstat_interval_from_cold_start
+    use modglobal, only : ifnamopt,fname_options,checknamelisterror
     use modmpi,    only : mpierr,comm3d,myid,D_MPI_BCAST
     use fortran_support, only : nnml_output, warning
     implicit none
@@ -125,7 +125,7 @@ contains
     integer             :: ierr
 
     namelist/NAMNETCDFSTATS/ &
-    lnetcdf, lsync, lclassic, lparallel, deflate, lstat_interval_from_cold_start
+    lnetcdf, lsync, lclassic, lparallel, deflate
 
     if(myid==0)then
       open(ifnamopt,file=fname_options,status='old',iostat=ierr)
@@ -140,7 +140,6 @@ contains
     call D_MPI_BCAST(lclassic   ,1, 0,comm3d,mpierr)
     call D_MPI_BCAST(lparallel  ,1, 0,comm3d,mpierr)
     call D_MPI_BCAST(deflate    ,1, 0,comm3d,mpierr)
-    call D_MPI_BCAST(lstat_interval_from_cold_start,1, 0,comm3d,mpierr)
 
     if (lparallel) then
       if (.not. NC_HAVE_PARALLEL) then

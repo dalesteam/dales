@@ -50,6 +50,7 @@ def warmstart_timing_run(tmp_path, output_kind, restart_time, total_runtime, int
             "ltotruntime": True,
             "trestart": 0,
             "startfile": "initd_latest_x000y000.001",
+            "l_dtav_since_cold_start": interval_from_cold_start,
         },
         "NAMTIMESTAT": {"ltimestat": output_kind == "timestat", "dtav": SAMPLE_INTERVAL},
         "NAMGENSTAT": {"lstat": output_kind == "genstat", "dtav": SAMPLE_INTERVAL,
@@ -62,7 +63,6 @@ def warmstart_timing_run(tmp_path, output_kind, restart_time, total_runtime, int
         "NAMCROSSSECTION": {"lcross": False},
         "NAMNETCDFSTATS": {
             "lparallel": False,
-            "lstat_interval_from_cold_start": interval_from_cold_start,
         },
     })
     patterns = {"timestat": "tmser.001.nc", "genstat": "profiles.001.nc",

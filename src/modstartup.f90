@@ -67,7 +67,7 @@ contains
       !      Thijs Heus                   15/06/2007                    |
       !-----------------------------------------------------------------|
 
-    use modglobal,         only : version,initglobal,iexpnr, ltotruntime, runtime, dtmax, dtav_glob,timeav_glob,&
+    use modglobal,         only : version,initglobal,iexpnr, ltotruntime, runtime, dtmax, dtav_glob,timeav_glob,l_dtav_since_cold_start,&
                                   lwarmstart,startfile,trestart,&
                                   nsv,itot,jtot,kmax,xsize,ysize,x0,y0,xlat,xlon,xyear,xday,xtime,xyrot,&
                                   lcoriol,lpressgrad,igrw_damp,geodamptime,uvdamprate,lmomsubs,cu,cv,&
@@ -126,7 +126,7 @@ contains
 
     !declare namelists
     namelist/RUN/ &
-        iexpnr,lwarmstart,startfile,ltotruntime, runtime,dtmax,wctime,dtav_glob,timeav_glob,&
+        iexpnr,lwarmstart,startfile,ltotruntime, runtime,dtmax,wctime,dtav_glob,timeav_glob,l_dtav_since_cold_start,&
         trestart,irandom,randthl,randqt,krand,nsv,courant,peclet,ladaptive,author,&
         krandumin, krandumax, randu,&
         nprocx,nprocy,loutdirs, iinput
@@ -219,6 +219,7 @@ contains
     call D_MPI_BCAST(trestart   ,1,0,commwrld,mpierr)
     call D_MPI_BCAST(dtmax      ,1,0,commwrld,mpierr)
     call D_MPI_BCAST(dtav_glob  ,1,0,commwrld,mpierr)
+    call D_MPI_BCAST(l_dtav_since_cold_start,1,0,commwrld,mpierr)
     call D_MPI_BCAST(ltotruntime,1,0,commwrld,mpierr)
     call D_MPI_BCAST(wctime     ,1,0,commwrld,mpierr)
     call D_MPI_BCAST(timeav_glob,1,0,commwrld,mpierr)
