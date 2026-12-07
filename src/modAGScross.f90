@@ -28,9 +28,9 @@
 !
 module modAGScross
 
-  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
 
   use modglobal, only : longint,kmax
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modlogging, only: finish
 
 implicit none
@@ -168,7 +168,7 @@ contains
 
     if (.not. lAGScross) return
     if (rk3step/=3) return
-    if(.not. is_interval_due(idtav)) then
+    if(.not. is_time_due(tnext)) then
       call limit_dt_to_time([tnext])
       return
     end if

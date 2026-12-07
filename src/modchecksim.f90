@@ -28,7 +28,6 @@
 !
 module modchecksim
 
-  
   use, intrinsic :: iso_fortran_env, only: real64, real32
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   
@@ -44,7 +43,7 @@ module modchecksim
   use moddatetime,     only: l_datetime, datex
   use modtimer
   use modlogging,      only: finish
-  use tstep, only: calc_next_time_from_interval
+  use tstep, only: calc_next_time_from_interval, is_time_due
 
   implicit none
 
@@ -190,7 +189,7 @@ contains
     dtmn = dtmn + rdt
     ndt = ndt + 1
 
-    if (timee < tnext) return
+    if (.not. is_time_due(tnext)) return
 
     call timer_tic('modchecksim/checksim', 0)
 

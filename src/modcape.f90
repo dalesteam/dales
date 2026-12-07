@@ -27,6 +27,7 @@
 module modcape
   use modprecision, only : field_r
   use modglobal, only : longint,kmax
+  use tstep, only: calc_next_time_from_interval, limit_dt_to_time, is_time_due
   use modlogging, only: finish, warning
 
 implicit none
@@ -53,7 +54,6 @@ contains
     use modglobal,only :imax,jmax,ifnamopt,fname_options,dtmax,dtav_glob,ladaptive,cexpnr,tres,checknamelisterror,&
                         output_prefix
     use modstat_nc,only : lnetcdf,open_nc, define_nc, redefine_nc,ncinfo,nctiminfo,writestat_dims_nc
-    use tstep, only: calc_next_time_from_interval, limit_dt_to_time
     use fortran_support, only: nnml_output
    implicit none
     character(len=*), parameter :: routine = modname//'/initcape'
@@ -126,7 +126,6 @@ contains
   subroutine docape
     use modglobal, only : imax,jmax,i1,j1,k1,kmax,rlv,cp,rv,rd,rk3step,rtimee,grav,eps1,&
     zf,dzf,tup,tdn,zh,kcb
-    use tstep, only: calc_next_time_from_interval, limit_dt_to_time, is_interval_due
     use modfields, only : u0,v0,thl0,qt0,ql0,w0,sv0,exnf,thvf,exnf,presf,rhobf
     use modstat_nc, only : lnetcdf, writestat_nc
     use modgenstat, only : qlmnlast,wthvtmnlast
@@ -156,7 +155,7 @@ contains
 
     if (.not. lcape) return
     if (rk3step/=3) return
-    if(.not. is_interval_due(idtav)) then
+    if(.not. is_time_due(tnext)) then
       call limit_dt_to_time([tnext])
       return
     end if

@@ -35,7 +35,7 @@
 
 module modgenstat
 
-  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
 
     !-----------------------------------------------------------------|
     !                                                                 |
@@ -524,18 +524,18 @@ contains
     if (.not. lstat) return
     if (rk3step/=3) return
 
-    if(.not. is_interval_due(idtav) .and. .not. is_interval_due(itimeav)) then
+    if(.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
       call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
 
     call timer_tic('modgenstat/genstat', 0)
 
-    if (is_interval_due(idtav)) then
+    if (is_time_due(tnext)) then
       tnext = calc_next_time_from_interval(idtav)
       call do_genstat
     end if
-    if (is_interval_due(itimeav)) then
+    if (is_time_due(tnextwrite)) then
       tnextwrite = calc_next_time_from_interval(itimeav)
       call writestat
     end if

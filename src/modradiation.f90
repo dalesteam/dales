@@ -27,7 +27,7 @@
 !
 
 module modradiation
-use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
+use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
 use modraddata
 use modtimer
 use modlogging, only: finish
@@ -243,7 +243,7 @@ contains
 
     if (rk3step == 3) call limit_dt_to_time([tnext])
     call timer_tic('modradiation/radiation', 0)
-    if((itimerad==0 .or. is_interval_due(itimerad)) .and. rk3step==1) then
+    if((itimerad==0 .or. is_time_due(tnext)) .and. rk3step==1) then
       if (itimerad > 0) tnext = calc_next_time_from_interval(itimerad)
 
       wtime = MPI_Wtime()

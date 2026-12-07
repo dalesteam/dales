@@ -179,7 +179,7 @@ save
       integer(kind=longint) :: timeleft
       logical :: ladaptive   = .false.    !<    * adaptive timestepping on or off
       logical :: ltotruntime = .false. !<    * Whether the runtime is counted since the last cold start (if true) or the last warm start (if false, default)
-      logical :: l_dtav_since_cold_start = .true. !< Anchor output intervals to cold-start time instead of each warm start.
+      logical :: l_dtav_since_cold_start = .false. !< Anchor output intervals to cold-start time (true) instead of each warm start (false, default).
 
       real    :: courant = -1
       real    :: peclet  = 0.15

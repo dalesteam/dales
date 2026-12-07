@@ -31,7 +31,7 @@
 !
 
 module modparticles
-  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modglobal, only : longint
 implicit none
 PRIVATE
@@ -566,7 +566,7 @@ contains
 
 
     if (.not. lstat) return
-    if(.not. is_interval_due(idtav) .and. .not. is_interval_due(itimeav)) then
+    if(.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
       call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
@@ -602,7 +602,7 @@ contains
     w2sgsavl = 0
     tkesgsavl = 0
 
-    if (is_interval_due(idtav)) then
+    if (is_time_due(tnext)) then
       tnext = calc_next_time_from_interval(idtav)
       call limit_dt_to_time([tnext])
       particle =>head
@@ -648,7 +648,7 @@ contains
 
     end if
 
-    if (is_interval_due(itimeav)) then
+    if (is_time_due(tnextwrite)) then
       tnextwrite = calc_next_time_from_interval(itimeav)
       call limit_dt_to_time([tnextwrite])
 
@@ -765,12 +765,12 @@ contains
     ndata=npartdump
 
     if (.not. ldump) return
-    if(.not. is_interval_due(itimedump)) then
+    if(.not. is_time_due(tnextdump)) then
       call limit_dt_to_time([tnextdump])
       return
     end if
 
-    if (is_interval_due(itimedump)) then
+    if (is_time_due(tnextdump)) then
       tnextdump = calc_next_time_from_interval(itimedump)
       call limit_dt_to_time([tnextdump])
       allocate (partdata(ndata,nplisted))
@@ -924,7 +924,7 @@ contains
   subroutine sgshelpvar(particle)
 
 
-    use modglobal,  only : dx,dy,dzf,zf,zh,dzh,grav,delta,rdt
+    use modglobal,  only : dx,dy,dzf,zf,zh,dzh,grav,delta,timee,rdt
     use modfields,  only : dthvdz
     use modsubgriddata, only : ce1, ce2, cn
     use modsurfdata,only : thvs

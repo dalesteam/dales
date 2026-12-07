@@ -33,7 +33,7 @@
 
 module modtimestat
 
-  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modtimer
   use modprecision, only : longint, field_r
   use modlogging, only: finish
@@ -134,9 +134,10 @@ contains
     end if
 
     if(.not.(ltimestat)) return
+
     call timer_tic('modtimestat/inittimestat', 0)
 
-  call limit_dt_to_time([tnext])
+    call limit_dt_to_time([tnext])
 
     if (.not. ladaptive .and. abs(dtav/dtmax-nint(dtav/dtmax))>1e-4) then
       call finish(routine, 'TIMESTAT: dtav should be a integer multiple of dtmax')
@@ -376,7 +377,7 @@ contains
 
     if (.not.(ltimestat)) return
     if (rk3step/=3) return
-    if(.not. is_interval_due(idtav)) then
+    if(.not. is_time_due(tnext)) then
       call limit_dt_to_time([tnext])
       return
     end if
@@ -530,6 +531,7 @@ contains
     end do
 
 
+
 !     -------------------------
 !     9.6  Horizontally  Averaged ustar, tstar and obl
 !     -------------------------
@@ -595,6 +597,7 @@ contains
 
        call D_MPI_ALLREDUCE(pravl, prav, 1, MPI_SUM, comm3d,mpierr)
     end if
+
     call D_MPI_ALLREDUCE(wmaxl   , wmax   , 1,   &
                           MPI_MAX, comm3d,mpierr)
     call D_MPI_ALLREDUCE(qlmaxl, qlmax, 1,       &

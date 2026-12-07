@@ -27,8 +27,8 @@
 !
 
 module modstress
-   use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
   use modglobal, only : longint
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
 
   implicit none
   PRIVATE
@@ -67,7 +67,7 @@ contains
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
   subroutine initstressbudget
     use modmpi,    only : myid, mpierr, comm3d, my_real, mpi_logical
-   use modglobal, only : dtmax,idtmax, i2, j2, k1, ifnamopt,fname_options, ifoutput, cexpnr,dtav_glob,timeav_glob,ladaptive,tres
+    use modglobal, only : dtmax,idtmax, i2, j2, k1, ifnamopt,fname_options, ifoutput, cexpnr,dtav_glob,timeav_glob,ladaptive,tres
     use modstat_nc, only : lnetcdf, redefine_nc,define_nc,ncinfo
     use modgenstat, only : idtav_prof=>idtav, itimeav_prof=>itimeav,ncid_prof=>ncid
     use fortran_support, only: nnml_output
@@ -93,12 +93,12 @@ contains
     idtav = dtav/tres
     itimeav = timeav/tres
 
-   tnext      = calc_next_time_from_interval(idtav)
-   tnextwrite = calc_next_time_from_interval(itimeav)
+    tnext      = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
     nsamples = itimeav/idtav
 
     if(.not.(lstress)) return
-   call limit_dt_to_time([tnext])
+    call limit_dt_to_time([tnext])
 
     if (abs(timeav/dtav-nsamples)>1e-4) then
       stop 'timeav must be a integer multiple of dtav'
@@ -167,19 +167,19 @@ contains
 
     if (.not. lstress) return
     if (rk3step/=3) return
-   if(.not. is_interval_due(idtav) .and. .not. is_interval_due(itimeav)) then
-         call limit_dt_to_time([tnext, tnextwrite])
+    if(.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
-   if (is_interval_due(idtav)) then
-         tnext = calc_next_time_from_interval(idtav)
+    if (is_time_due(tnext)) then
+      tnext = calc_next_time_from_interval(idtav)
       call do_stressbudget
     end if
-   if (is_interval_due(itimeav)) then
-         tnextwrite = calc_next_time_from_interval(itimeav)
+    if (is_time_due(tnextwrite)) then
+      tnextwrite = calc_next_time_from_interval(itimeav)
       call writestressbudget
     end if
-      call limit_dt_to_time([tnext, tnextwrite])
+    call limit_dt_to_time([tnext, tnextwrite])
   end subroutine stressbudgetstat
 
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!

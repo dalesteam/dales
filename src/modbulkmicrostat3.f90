@@ -33,7 +33,7 @@
 !
 module modbulkmicrostat3
 
-  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modglobal, only : longint
   use modlogging, only: finish
 
@@ -353,12 +353,12 @@ subroutine initbulkmicrostat3
     if (rk3step /= 3) return
     if (timee == 0) return
 
-    if (.not. is_interval_due(idtav) .and. .not. is_interval_due(itimeav)) then
+    if (.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
       call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
 
-    if (is_interval_due(idtav)) then
+    if (is_time_due(tnext)) then
       tnext = calc_next_time_from_interval(idtav)
       ! NOTE: this used to be "call dobulkmicrostat3" to average over (i,j) and sums over subdomains
       ! 1. the sum over (i,j) now happens in modbulkmicro3 if l_sample = .true.
@@ -367,7 +367,7 @@ subroutine initbulkmicrostat3
     endif
 
     ! only write if bulkmicro3 has sampled (ie. l_write = .true.)
-    if (is_interval_due(itimeav) .and. l_write) then
+    if (is_time_due(tnextwrite) .and. l_write) then
       tnextwrite = calc_next_time_from_interval(itimeav)
       call writebulkmicrostat3
     end if

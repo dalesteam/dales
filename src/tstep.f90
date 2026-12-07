@@ -53,7 +53,8 @@ implicit none
 
 contains
 
-!> Return the next time boundary for an interval, in model ticks.
+!> Return the next time boundary for an interval in model ticks
+!> DALES model ticks are seconds/tres
 function calc_next_time_from_interval(interval) result(next_time)
   use modglobal, only: timee, btime, l_dtav_since_cold_start
   implicit none
@@ -74,11 +75,22 @@ function calc_next_time_from_interval(interval) result(next_time)
   next_time = origin + (elapsed / interval + 1) * interval
 end function calc_next_time_from_interval
 
-!> Limit the timestep to the earliest of one or more absolute (longint) times.
+!> Test if an absolute scheduled time has been reached or passed.
+function is_time_due(next_time) result(is_due)
+  use modglobal, only: timee
+  implicit none
+  integer(longint), intent(in) :: next_time
+  logical :: is_due
+
+  is_due = timee >= next_time
+end function is_time_due
+
+!> Limit the timestep such that in adaptive time stepping,
+!> we reach at most the earliest of one or more (longint) times.
 subroutine limit_dt_to_time(next_times)
   use modglobal, only: timee, dt_lim
   implicit none
-  integer(longint), intent(in) :: next_times(:) !< Array of next absolute times to consider for limiting the timestep (longint)
+  integer(longint), intent(in) :: next_times(:) !< Array of next times to consider for limiting the timestep, with origin set at 0. (longint)
   integer(longint) :: time_to_next
 
   time_to_next = minval(next_times) - timee

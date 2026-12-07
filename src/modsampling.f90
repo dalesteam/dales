@@ -33,7 +33,7 @@
 !
 module modsampling
 
-use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
+use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
 use modglobal, only : longint, field_r
 use modsampdata
 use modlogging, only: finish
@@ -358,14 +358,14 @@ contains
 
     ! for dynamic time stepping, limit the timestep so we
     ! can sample at the right time
-    if(.not. is_interval_due(idtav) .and. .not. is_interval_due(itimeav)) then
+    if(.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
       call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
 
     ! if we are at or past the sampling time,
     ! sample and calculate the next sampling time
-    if (is_interval_due(idtav)) then
+    if (is_time_due(tnext)) then
       tnext = calc_next_time_from_interval(idtav)
       do isamp = 1,isamptot
         call dosampling
@@ -374,7 +374,7 @@ contains
 
     ! if we are at or past the next write time,
     ! write output and calculate the next write time
-    if (is_interval_due(itimeav)) then
+    if (is_time_due(tnextwrite)) then
       tnextwrite = calc_next_time_from_interval(itimeav)
       call writesampling
     end if

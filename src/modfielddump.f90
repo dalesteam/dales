@@ -28,6 +28,7 @@
 module modfielddump
   use modprecision, only: field_r
   use modglobal, only : longint, nsv
+  use tstep, only: calc_next_time_from_interval, limit_dt_to_time, is_time_due
   use modlogging, only: finish
 
 implicit none
@@ -79,10 +80,9 @@ contains
 !> Initializing fielddump. Read out the namelist, initializing the variables
   subroutine initfielddump
     use modmpi,   only :myid,comm3d,myidx,myidy,D_MPI_BCAST
-      use modglobal,only :imax,jmax,kmax,cexpnr,ifnamopt,fname_options,dtmax,dtav_glob,kmax, ladaptive,tres,&
+    use modglobal,only :imax,jmax,kmax,cexpnr,ifnamopt,fname_options,dtmax,dtav_glob,kmax, ladaptive,tres,&
          checknamelisterror, output_prefix
     use modstat_nc,only : lnetcdf,open_nc, define_nc,ncinfo,nctiminfo,writestat_dims_nc
-      use tstep, only: calc_next_time_from_interval, limit_dt_to_time
     use modtracers, only : tracer_prop, get_tracer_index
     use modmicrodata, only : imicro, imicro_sice, imicro_sice2
     use fortran_support, only: nnml_output
@@ -311,7 +311,6 @@ contains
                           timee,cexpnr,ifoutput,rtimee,cp,tdn,tup
     use modmpi,    only : myid,cmyidx, cmyidy
     use modstat_nc, only : lnetcdf, writestat_nc
-    use tstep, only: calc_next_time_from_interval, limit_dt_to_time, is_interval_due
     use modsimpleice_data, only: tuprsg, tdnrsg
     use modraddata, only   :lwu,lwd,swu,swd
     use modthermodynamics, only: qsat_tab
@@ -329,7 +328,7 @@ contains
     if (.not. lfielddump) return
     if (rk3step/=3) return
 
-    if(.not. is_interval_due(idtav)) then
+    if(.not. is_time_due(tnext)) then
       call limit_dt_to_time([tnext])
       return
     end if

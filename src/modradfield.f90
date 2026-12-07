@@ -23,7 +23,7 @@
 module modradfield
   use modprecision, only : field_r
   use modglobal, only : longint
-  use modprecision, only : field_r
+  use tstep, only: calc_next_time_from_interval, limit_dt_to_time, is_time_due
   use modlogging, only: finish
 
 implicit none
@@ -53,7 +53,6 @@ contains
             timeav_glob,ladaptive,tres,checknamelisterror,&
          output_prefix
     use modstat_nc,only : open_nc, define_nc,ncinfo,nctiminfo,writestat_dims_nc
-          use tstep, only: calc_next_time_from_interval, limit_dt_to_time
     use fortran_support, only: nnml_output
     implicit none
 
@@ -151,21 +150,20 @@ contains
 
   subroutine radfield
     use modglobal, only : rk3step
-    use tstep, only: calc_next_time_from_interval, limit_dt_to_time, is_interval_due
     implicit none
 
     if (.not. lradfield) return
     if (rk3step/=3) return
 
-    if(.not. is_interval_due(idtav) .and. .not. is_interval_due(itimeav)) then
+    if(.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
       call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
-    if (is_interval_due(idtav)) then
+    if (is_time_due(tnext)) then
       tnext = calc_next_time_from_interval(idtav)
       call sample_radfield
     end if
-    if (is_interval_due(itimeav)) then
+    if (is_time_due(tnextwrite)) then
       tnextwrite = calc_next_time_from_interval(itimeav)
       call writestat_radfield
     end if

@@ -19,10 +19,9 @@
 !
 !
 module modnetcdfmovie
-  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
-
 use modglobal
 use modstat_nc, only: nchandle_error
+use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
 
 implicit none
 private
@@ -31,7 +30,7 @@ public :: initnetcdfmovie, netcdfmovie, exitnetcdfmovie
 save
   !namelist variables
   real                 :: dtmovie       = 1.e6
-  longint              :: tnext
+  integer(kind=longint):: tnext
   logical              :: lnetcdfmovie  = .false.
   integer              :: ncklimit      = 60
   logical              :: lmoviez        = .true.
@@ -78,10 +77,10 @@ contains
 
     implicit none
 
-    integer             :: status
-    character(len = 20) :: ncfile
-    integer             :: ierr
-    longint             :: idtmovie
+    integer              :: status
+    character(len = 20)  :: ncfile
+    integer              :: ierr
+    integer(kind=longint):: idtmovie
 !    character(20)       :: name
 
     namelist/NAMNETCDFMOVIE/ &
@@ -183,12 +182,12 @@ contains
     if (.not. lnetcdfmovie) return
     if (rk3step/=3) return
     if (timee==0) return
-    if(.not. is_interval_due(int(dtmovie/tres, kind=longint))) then
-      call limit_dt_to_time([int(tnext, kind=longint)])
+    if(.not. is_time_due(tnext)) then
+      call limit_dt_to_time([tnext])
       return
     end if
-    tnext = real(calc_next_time_from_interval(int(dtmovie/tres, kind=longint)), kind=kind(tnext))
-    call limit_dt_to_time([int(tnext, kind=longint)])
+    tnext = calc_next_time_from_interval(idtmovie)
+    call limit_dt_to_time([tnext])
     
     call do_netcdfmovie
     nccall = nccall + 1

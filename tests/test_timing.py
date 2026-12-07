@@ -61,9 +61,6 @@ def warmstart_timing_run(tmp_path, output_kind, restart_time, total_runtime, int
         "NAMSAMPLING": {"lsampcl": False, "lsampco": False,
                         "lsampup": False, "lsampbuup": False},
         "NAMCROSSSECTION": {"lcross": False},
-        "NAMNETCDFSTATS": {
-            "lparallel": False,
-        },
     })
     patterns = {"timestat": "tmser.001.nc", "genstat": "profiles.001.nc",
                 "fielddump": "fielddump*.nc"}

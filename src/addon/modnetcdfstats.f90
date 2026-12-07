@@ -22,7 +22,7 @@ module modnetcdfstats
 
 use modglobal
 use modstat_nc, only: nchandle_error
-use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
+use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
 
 implicit none
 private
@@ -31,7 +31,7 @@ public :: initnetcdfstats, netcdfstats, exitnetcdfstats
 save
   !namelist variables
   real                 :: dtav
-  longint              :: tnext
+  integer(kind=longint):: tnext
   logical              :: lnetcdf  = .false.
   integer              :: ncklimit = 60
 
@@ -107,11 +107,11 @@ contains
 
     implicit none
 
-    integer             :: status
-    character(len = 20) :: ncfile
-    integer             :: n, ierr
-    longint             :: idtav
-    character(20)       :: name
+    integer               :: status
+    character(len = 20)   :: ncfile
+    integer               :: n, ierr
+    integer(kind=longint) :: idtav
+    character(20)         :: name
 
     namelist/NAMNETCDFSTATS/ &
     dtav,lnetcdf,ncklimit
@@ -209,11 +209,11 @@ contains
     if (rk3step/=3) return
     if (rk3step/=3) return
     if (timee==0) return
-    if(.not. is_interval_due(int(dtav/tres, kind=longint))) then
+    if(.not. is_time_due(int(tnext, kind=longint))) then
       call limit_dt_to_time([int(tnext, kind=longint)])
       return
     end if
-    tnext = real(calc_next_time_from_interval(int(dtav/tres, kind=longint)), kind=kind(tnext))
+    tnext = calc_next_time_from_interval(idtav)
     call limit_dt_to_time([int(tnext, kind=longint)])
 
     call do_netcdfstats

@@ -20,7 +20,7 @@
 !
 module modheterostats
 
-use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
+use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
 use modglobal, only: nsv, kmax,longint
 use modlogging, only: finish
 use modstat_nc, only: nchandle_error
@@ -255,7 +255,7 @@ contains
     if (.not. lheterostats) return
     if (rk3step/=3) return
     if (timee==0) return
-    if(.not. is_interval_due(idtav)) then
+    if(.not. is_time_due(tnext)) then
       call limit_dt_to_time([tnext])
       return
     end if

@@ -9,7 +9,7 @@
 !! \author Fredrik Jansson
 
 module modmsebudg
-  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modglobal, only : longint, output_prefix
   use modprecision, only : longint, field_r
   use modlogging, only: finish
@@ -182,7 +182,7 @@ contains
                                     w0_save(:,:,:)       !container for w
 
        if (.not. lmsebudg) return
-      if(.not. is_interval_due(idtav)) return
+       if(.not. is_time_due(tnext)) return
 
        if (rk3step==1) then
           ! start of first substep.
@@ -270,13 +270,13 @@ contains
        if (.not. lmsebudg) return
        if (rk3step/=3) return
 
-      if(.not. is_interval_due(idtav)) then
+       if(.not. is_time_due(tnext)) then
           call limit_dt_to_time([tnext])
           return
        end if
 
-      tnext = calc_next_time_from_interval(idtav)
-      call limit_dt_to_time([tnext])
+       tnext = calc_next_time_from_interval(idtav)
+       call limit_dt_to_time([tnext])
 
        do k=1,k1
           mse0(:,:,k)  = cp * tmp0(:,:,k) + grav * zf(k) + rlv * (qt0(:,:,k) - ql0(:,:,k))

@@ -29,7 +29,7 @@
 !
 module modradstat
 
-  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_interval_due
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modglobal, only : longint
   use modprecision, only: field_r
   use modlogging, only: finish
@@ -236,15 +236,15 @@ contains
     implicit none
     if (.not. lstat) return
     if (rk3step/=3) return
-    if(.not. is_interval_due(idtav) .and. .not. is_interval_due(itimeav)) then
+    if(.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
       call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
-    if (is_interval_due(idtav)) then
+    if (is_time_due(tnext)) then
       tnext = calc_next_time_from_interval(idtav)
       call do_radstat
     end if
-    if (is_interval_due(itimeav)) then
+    if (is_time_due(tnextwrite)) then
       tnextwrite = calc_next_time_from_interval(itimeav)
       call writeradstat
     end if

@@ -152,9 +152,9 @@ contains
     ! belong to this processor
 
     idtav = int(dtav / tres, kind=kind(idtav))
-   tnext = calc_next_time_from_interval(idtav)
+    tnext = calc_next_time_from_interval(idtav)
     if(.not.(lcross)) return
-   call limit_dt_to_time([tnext])
+    call limit_dt_to_time([tnext])
 
     if (lnetcdf) then
        if (lxz) then
@@ -253,9 +253,9 @@ contains
   end subroutine initcrosssection
 !>Run crosssection. Mainly timekeeping
   subroutine crosssection
-   use modglobal, only : rk3step
+    use modglobal, only : rk3step
     use modstat_nc, only : writestat_nc
-   use tstep, only: calc_next_time_from_interval, limit_dt_to_time, is_interval_due
+    use tstep, only: calc_next_time_from_interval, limit_dt_to_time, is_time_due
 #if defined(DALES_GPU)
     use modgpu, only: update_host
 #endif
@@ -264,15 +264,15 @@ contains
 
     if (.not. lcross) return
     if (rk3step/=3) return
-   if(.not. is_interval_due(idtav)) then
+    if(.not. is_time_due(tnext)) then
       call limit_dt_to_time([tnext])
       return
     end if
 #if defined(DALES_GPU)
     call update_host
 #endif
-   tnext = calc_next_time_from_interval(idtav)
-   call limit_dt_to_time([tnext])
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
 
     if (lxz) call wrtvert
     if (lxy) call wrthorz
