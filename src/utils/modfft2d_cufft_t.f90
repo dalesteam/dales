@@ -22,7 +22,10 @@ module modfft2d_cufft_t
   !!
   !! The 2D transform is composed of batched 1D transforms in x and y, with transposes in between.
   !! cuFFT works out-of-place between the compact data array and a padded staging buffer, as the
-  !! transposer expects unpadded pencils. Sizes must be even.
+  !! transposer expects unpadded pencils.
+  !! After each FFT, the n real degrees of freedom of a signal are packed into the first n entries by
+  !! moving the last real/imaginary entry (the Nyquist coefficient for even n, the imaginary part of the
+  !! last coefficient for odd n) into the zero imaginary part of the first coefficient.
   type, extends(fft2d_t) :: fft2d_cufft_t
     private
     integer :: size_x   !< Size of the FFT in the x-direction.
@@ -68,9 +71,6 @@ contains
     integer :: istat
 
     if (any(grid_sizes <= 0)) call finish(routine, 'FFT grid sizes must be positive')
-    if (mod(grid_sizes(1), 2) /= 0 .or. mod(grid_sizes(2), 2) /= 0) then
-      call finish(routine, 'The cuFFT backend requires an even number of grid points in x and y')
-    end if
 
     this%size_x = grid_sizes(1)
     this%size_y = grid_sizes(2)
@@ -85,13 +85,12 @@ contains
     this%nbatch_x = jmax * konx
     this%nbatch_y = konx * iony
 
-    ! TODO transposer: implement padding
-    this%transposer = transposer_t(2, 2)
+    this%transposer = transposer_t(padding(this%size_x), padding(this%size_y))
 
     this%data => input
 
-    ! Each signal occupies n + 2 reals in the staging buffer (n / 2 + 1 complex coefficients).
-    allocate(this%scratch(max((this%size_x + 2) * this%nbatch_x, (this%size_y + 2) * this%nbatch_y)))
+    ! Each signal occupies 2 * (n / 2 + 1) reals (n / 2 + 1 complex coefficients).
+    allocate(this%scratch(max(stride(this%size_x) * this%nbatch_x, stride(this%size_y) * this%nbatch_y)))
     this%scratch = 0
 
     call make_plan(this%plan_x_fwd, this%size_x, this%nbatch_x, .true.)
@@ -106,6 +105,22 @@ contains
     !$acc enter data copyin(this, this%scratch, this%transposer%workspace)
 
   end subroutine cufft2d_init
+
+  !> Number of reals occupied by the complex coefficients of a real signal of length n.
+  pure function stride(n)
+    integer, intent(in) :: n
+    integer :: stride
+
+    stride = 2 * (n / 2 + 1)
+  end function stride
+
+  !> Padding needed to store the complex coefficients of a real signal of length n in-place.
+  pure function padding(n)
+    integer, intent(in) :: n
+    integer :: padding
+
+    padding = stride(n) - n
+  end function padding
 
 #ifdef USE_CUDA
   !> Create an out-of-place plan for batched, contiguous 1D real-to-complex (or complex-to-real) transforms.
@@ -156,7 +171,6 @@ contains
 
     character(len=*), parameter :: routine = modname//'/cufft2d_exec'
 
-    integer :: ibatch, batch_offset
     integer :: istat
 
 #ifdef USE_CUDA
@@ -174,12 +188,7 @@ contains
         !$acc end host_data
         !$omp end target data
 
-        !$acc parallel loop default(present)
-        !$omp target teams loop
-        do ibatch = 0, this%nbatch_x - 1
-          batch_offset = ibatch * (this%size_x + 2)
-          this%data(2 + batch_offset) = this%data(this%size_x + 1 + batch_offset)
-        end do
+        call pack_spectrum(this, this%size_x, this%nbatch_x)
 
         call this%transposer%x_to_y(this%data)
 
@@ -193,24 +202,13 @@ contains
         !$acc end host_data
         !$omp end target data
 
-        !$acc parallel loop default(present)
-        !$omp target teams loop
-        do ibatch = 0, this%nbatch_y - 1
-          batch_offset = ibatch * (this%size_y + 2)
-          this%data(2 + batch_offset) = this%data(this%size_y + 1 + batch_offset)
-        end do
+        call pack_spectrum(this, this%size_y, this%nbatch_y)
 
         call this%transposer%y_to_z(this%data)
       case (BACKWARD_FFT)
         call this%transposer%z_to_y(this%data)
 
-        !$acc parallel loop default(present)
-        !$omp target teams loop
-        do ibatch = 0, this%nbatch_y - 1
-          batch_offset = ibatch * (this%size_y + 2)
-          this%data(this%size_y + 1 + batch_offset) = this%data(2 + batch_offset)
-          this%data(2 + batch_offset) = 0
-        end do
+        call unpack_spectrum(this, this%size_y, this%nbatch_y)
 
         !$acc host_data use_device(this%data)
         !$omp target data use_device_addr(this%data)
@@ -224,13 +222,7 @@ contains
 
         call this%transposer%y_to_x(this%data)
 
-        !$acc parallel loop default(present)
-        !$omp target teams loop
-        do ibatch = 0, this%nbatch_x - 1
-          batch_offset = ibatch * (this%size_x + 2)
-          this%data(this%size_x + 1 + batch_offset) = this%data(2 + batch_offset)
-          this%data(2 + batch_offset) = 0
-        end do
+        call unpack_spectrum(this, this%size_x, this%nbatch_x)
 
         !$acc host_data use_device(this%data)
         !$omp target data use_device_addr(this%data)
@@ -251,6 +243,48 @@ contains
   end subroutine cufft2d_exec
 
 #ifdef USE_CUDA
+  !> Pack the n + padding(n) reals of each r2c output signal into the first n entries.
+  subroutine pack_spectrum(this, n, nbatch)
+
+    class(fft2d_cufft_t), intent(inout) :: this
+
+    integer, intent(in) :: n
+    integer, intent(in) :: nbatch
+
+    integer :: ibatch, s
+
+    s = stride(n)
+
+    ! The last imaginary part (zero for even n) moves into the zero imaginary part of the first coefficient.
+    !$acc parallel loop default(present)
+    !$omp target teams loop
+    do ibatch = 0, nbatch - 1
+      this%data(2 + ibatch * s) = this%data(n + 1 + ibatch * s)
+    end do
+
+  end subroutine pack_spectrum
+
+  !> Inverse of pack_spectrum, restoring the layout expected by c2r.
+  subroutine unpack_spectrum(this, n, nbatch)
+
+    class(fft2d_cufft_t), intent(inout) :: this
+
+    integer, intent(in) :: n
+    integer, intent(in) :: nbatch
+
+    integer :: ibatch, s
+
+    s = stride(n)
+
+    !$acc parallel loop default(present)
+    !$omp target teams loop
+    do ibatch = 0, nbatch - 1
+      this%data(n + 1 + ibatch * s) = this%data(2 + ibatch * s)
+      this%data(2 + ibatch * s) = 0
+    end do
+
+  end subroutine unpack_spectrum
+
   !> Execute a real-to-complex cuFFT plan. Both arrays are assumed to be allocated on GPU already.
   subroutine exec_r2c(plan, in, out)
 
