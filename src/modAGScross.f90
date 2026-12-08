@@ -33,7 +33,8 @@ module modAGScross
   use modlogging, only: finish, warning
   use modnetcdf_file_t, only : cross_section_file_t
   use modprecision, only : field_r
-  use modstat_nc_files, only : add_output_file
+  use modstat_nc_files, only : add_output_file, is_sampling_timestep
+  use tstep,            only : calc_next_time_from_interval, limit_dt_to_time, is_time_due
 
 implicit none
 
@@ -86,9 +87,9 @@ contains
     call D_MPI_BCAST(lAGScross,1 ,0,comm3d,mpierr)
 
     idtav = int(dtav / tres, kind=kind(idtav))
-    tnext = calc_next_time_from_interval(idtav)
+
     if(.not.(lAGScross)) return
-    call limit_dt_to_time([tnext])
+
     if (.not. ladaptive .and. abs(dtav/dtmax-nint(dtav/dtmax))>1e-4) then
       call finish(routine, 'AGScross: dtav should be a integer multiple of dtmax')
     end if
@@ -145,19 +146,12 @@ contains
   end subroutine initAGScross
 !>Run AGScross. Mainly timekeeping
   subroutine AGScross
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step
     implicit none
-
 
     if (.not. lAGScross) return
     if (rk3step/=3) return
-    if(.not. is_time_due(tnext)) then
-      call limit_dt_to_time([tnext])
-      return
-    end if
-    tnext = calc_next_time_from_interval(idtav)
-    call limit_dt_to_time([tnext])
-
+    if (.not. is_sampling_timestep(ags_file_id)) return
     call AGShorz
 
   end subroutine AGScross

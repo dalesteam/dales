@@ -241,6 +241,7 @@ contains
       if (is_sampling_timestep(ofile_id)) then
 
         if (lu) then
+          !$omp target update from(u0) if(lu)
           call ofile%get_pointer('u', u)
           !$acc kernels default(present) async
           u(:,:,:) = u0(2:i1:ncoarse,2:j1:ncoarse,klow:khigh)
@@ -248,6 +249,7 @@ contains
         end if
 
         if (lv) then
+          !$omp target update from(v0) if(lv)
           call ofile%get_pointer('v', v)
           !$acc kernels default(present) async
           v(:,:,:) = v0(2:i1:ncoarse,2:j1:ncoarse,klow:khigh)
@@ -255,6 +257,7 @@ contains
         end if
 
         if (lw) then
+          !$omp target update from(w0) if(lw)
           call ofile%get_pointer('w', w)
           !$acc kernels default(present) async
           w(:,:,:) = w0(2:i1:ncoarse,2:j1:ncoarse,klow:khigh)
@@ -262,6 +265,7 @@ contains
         end if
 
         if (lqt) then
+          !$omp target update from(qt0) if(lqt)
           call ofile%get_pointer('qt', qt)
           !$acc kernels default(present) async
           qt(:,:,:) = qt0(2:i1:ncoarse,2:j1:ncoarse,klow:khigh)
@@ -269,6 +273,7 @@ contains
         end if
 
         if (lql) then
+          !$omp target update from(ql0) if(lql)
           call ofile%get_pointer('ql', ql)
           !$acc kernels default(present) async
           ql(:,:,:) = ql0(2:i1:ncoarse,2:j1:ncoarse,klow:khigh)
@@ -276,6 +281,7 @@ contains
         end if
 
         if (lthl) then
+          !$omp target update from(thl0) if(lthl)
           call ofile%get_pointer('thl', thl)
           !$acc kernels default(present) async
           thl(:,:,:) = thl0(2:i1:ncoarse,2:j1:ncoarse,klow:khigh)
@@ -283,6 +289,7 @@ contains
         end if
 
         if (le12) then
+          !$omp target update from(e120) if(le12)
           call ofile%get_pointer('e12', e12)
           !$acc kernels default(present) async
           e12(:,:,:) = e120(2:i1:ncoarse,2:j1:ncoarse,klow:khigh)
@@ -290,6 +297,7 @@ contains
         end if
 
         if (lekh) then
+          !$omp target update from(ekh0) if(lekh)
           call ofile%get_pointer('ekh', ekh)
           !$acc kernels default(present) async
           ekh(:,:,:) = ekh0(2:i1:ncoarse,2:j1:ncoarse,klow:khigh)
@@ -297,6 +305,7 @@ contains
         end if
 
         if (lekm) then
+          !$omp target update from(ekm0) if(lekm)
           call ofile%get_pointer('ekm', ekm)
           !$acc kernels default(present) async
           ekm(:,:,:) = ekm0(2:i1:ncoarse,2:j1:ncoarse,klow:khigh)
@@ -304,6 +313,7 @@ contains
         end if
 
         if (lta) then
+          !$omp target update from(tmp0) if(lta)
           call ofile%get_pointer('ta', ta)
           !$acc kernels default(present) async
           ta(:,:,:) = tmp0(2:i1:ncoarse,2:j1:ncoarse,klow:khigh)
@@ -311,6 +321,7 @@ contains
         end if
 
         do n = 1, nsv
+          !$omp target update from(sv0) if(any(lsv))
           if (lsv(n)) then
             call ofile%get_pointer(tracer_prop(n)%tracname, sv)
             !$acc kernels default(present) async
@@ -320,6 +331,7 @@ contains
         end do
 
         if (lbuoy) then
+          !$omp target update from(thv0h,thvh) if(lbuoy)
           call ofile%get_pointer('buoy', buoy)
           !$acc parallel loop collapse(3) default(present) async
           do k = klow, khigh

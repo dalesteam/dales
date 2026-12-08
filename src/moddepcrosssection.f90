@@ -29,7 +29,7 @@ module moddepcrosssection
   use modglobal, only : longint, nsv, itot, jtot, output_prefix
   use modnetcdf_file_t, only : cross_section_file_t
   use modprecision, only : field_r
-  use modstat_nc_files, only : add_output_file
+  use modstat_nc_files, only : add_output_file, is_sampling_timestep
   use modtracers, only: tracer_prop
   use modlogging, only: finish
 
@@ -55,7 +55,7 @@ contains
     use modmpi, only : myid, comm3d, &
         mpierr, D_MPI_BCAST
     use modglobal, only : dtav_glob, ifnamopt, fname_options, &
-        checknamelisterror, tres, btime, dt_lim, ladaptive, &
+        checknamelisterror, tres, ladaptive, &
       dtmax
     use modstat_nc, only : lnetcdf
     use moddrydeposition, only : ndeptracers
@@ -118,19 +118,15 @@ contains
 
   !> Do crosssection. Collect data to truncated (2 byte) integers, and write them to file
   subroutine depcrosssection
-    use modglobal, only : rk3step, timee, dt_lim
+    use modglobal, only : rk3step
     implicit none
 
     if (.not. ldepcrosssection) return
     if (rk3step/=3) return
-    if (.not. is_time_due(tnext)) then
-      call limit_dt_to_time([tnext])
-      return
-    end if
-    tnext = calc_next_time_from_interval(idtav)
-    call limit_dt_to_time([tnext])
 
-    call wrtdrydepfields
+    if (is_sampling_timestep(dep_file_id)) then
+      call wrtdrydepfields
+    end if
 
   end subroutine depcrosssection
 

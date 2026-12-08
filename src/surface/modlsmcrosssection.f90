@@ -89,7 +89,7 @@ contains
 
     character(len=*), parameter :: routine = modname//'/initlsmcrossection'
 
-    integer :: ierr, crossplane_global, ilu_idx
+    integer :: ierr, crossplane_global, ilu_idx, crossplane_class
     real(field_r) :: loc
     character(len=4) :: cloc
     character(len=64) :: vname
@@ -157,9 +157,8 @@ contains
     call D_MPI_BCAST(ltile_ra,1,0,comm3d,mpierr)
 
     idtav = int(dtav / tres, kind=kind(idtav))
-    tnext = calc_next_time_from_interval(idtav)
+
     if(.not.(lcross .or. lcrosssoil)) return
-    call limit_dt_to_time([tnext])
 
     if (lcrosssoil) then
       crossplane_global = crossplane
@@ -172,7 +171,7 @@ contains
       
       if (.not. lnetcdf) return
       
-      crossplane_local = global_to_local_coordinate(crossplane_global, axis=coordinate_axis_y, crossplane_class)
+      crossplane_local = global_to_local_coordinate(crossplane_global, axis=coordinate_axis_y,classification=crossplane_class)
       if (crossplane_class == coordinate_index_interior) then
         call crosssection_dimensions(crosssection_xz, scalar_dims=scalar_dims, soil=.true., &
                    add_slice_coordinate=lcrosssection_add_slice_coordinate)
@@ -203,6 +202,8 @@ contains
     end if
 
     if (lcross.and.lnetcdf) then
+      call crosssection_dimensions(crosssection_xy, scalar_dims=scalar_dims, soil=.false., &
+              add_slice_coordinate=lcrosssection_add_slice_coordinate)
       surf_file = cross_section_file_t(trim(output_prefix)//'surfcross', nx=itot, ny=jtot, lgpu=.false.)
       surf_enabled = .true.
       call add_output_file(surf_file, dtav, surf_file_id)
@@ -505,6 +506,10 @@ contains
       z0m_ptr(:,:) = z0m(2:i1,2:j1)
     else if (isurf == 11) then
       !$acc update host(H, LE, G0, tskin, qskin, obl, ustar, cliq, Wl, ra, rssoil, rsveg, f1, f2b, dudz, dvdz, dqtdz, dthldz, thl0, qt0)
+      !$omp target update from(h,le,g0,tskin,obl,ustar,cliq,wl,ra,rssoil,&
+      !$omp& rsveg,f1,f2b,qnet)
+      !$omp target update from(H, LE, G0, tskin, obl, ustar, cliq, Wl, ra, rssoil, &
+      !$omp& rsveg, f1, f2b, Qnet)
       if (ltile_output .or. enable_slurb) then
       do ilu_idx = 1, nlu
         !$acc update host(tile(ilu_idx)%H, tile(ilu_idx)%LE, tile(ilu_idx)%G, tile(ilu_idx)%wthl, tile(ilu_idx)%wqt, &

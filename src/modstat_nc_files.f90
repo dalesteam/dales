@@ -7,7 +7,7 @@ module modstat_nc_files
   use modnetcdf_file_t, only: netcdf_file_t
   use modprecision,     only: field_r, longint
   use modtimer,         only: timer_tic, timer_toc
-  use tstep,            only: is_time_due calc_next_time_from_interval, limit_dt_to_time
+  use tstep,            only: is_time_due, calc_next_time_from_interval, limit_dt_to_time
 
   implicit none
 
@@ -103,7 +103,7 @@ contains
 
     file_list(id)%file => file
     file_list(id)%dt_sample = int(dt_sample / tres, kind=longint)
-    file_list(id)%tnextsample = calc_next_time_from_interval(timee, file_list(id)%dt_sample)
+    file_list(id)%tnextsample = calc_next_time_from_interval(file_list(id)%dt_sample)
 
     if (present(dt_write)) then
       if (mod(dt_write, dt_sample) > 1.0E-4_field_r) then
@@ -111,10 +111,10 @@ contains
           & dt_sample (file: '//trim(file%filename)//')')
       end if
       file_list(id)%dt_write = int(dt_write / tres, kind=longint)
-      file_list(id)%tnextwrite = calc_next_time_from_interval(timee, file_list(id)%dt_write)
+      file_list(id)%tnextwrite = calc_next_time_from_interval(file_list(id)%dt_write)
     else
       file_list(id)%dt_write = file_list(id)%dt_sample
-      file_list(id)%tnextwrite = calc_next_time_from_interval(timee, file_list(id)%dt_write)
+      file_list(id)%tnextwrite = calc_next_time_from_interval(file_list(id)%dt_write)
     end if
 
   end subroutine add_output_file
@@ -164,9 +164,9 @@ contains
       do ifile = 1, nfiles
         dts = file_list(ifile)%dt_sample
         dtw = file_list(ifile)%dt_write
-        file_list(ifile)%tnextsample = calc_next_time_from_interval(timee, dts)
-        file_list(ifile)%tnextwrite = calc_next_time_from_interval(timee, dtw)
-        limit_dt_to_time([file_list(ifile)%tnextwrite, file_list(ifile)%tnextsample])
+        file_list(ifile)%tnextsample = calc_next_time_from_interval(dts)
+        file_list(ifile)%tnextwrite = calc_next_time_from_interval(dtw)
+        call limit_dt_to_time([file_list(ifile)%tnextwrite, file_list(ifile)%tnextsample])
       end do
     end if
 
