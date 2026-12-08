@@ -346,12 +346,6 @@ contains
 
     if (.not. (lcross .or. lcrosssoil)) return
     if (rk3step/=3) return
-    if(.not. is_time_due(tnext)) then
-      call limit_dt_to_time([tnext])
-      return
-    end if
-    tnext = calc_next_time_from_interval(idtav)
-    call limit_dt_to_time([tnext])
 
     if (lcrosssoil) then
        call wrtvert
@@ -373,6 +367,8 @@ contains
 
     integer :: i, k
     real(field_r), pointer :: tsoil_ptr(:,:), phiw_ptr(:,:)
+
+    if (.not. is_sampling_timestep(soil_xz_file_id)) return
 
     if (crossplane_local < 2 .or. crossplane_local > j1) return
 
@@ -403,6 +399,8 @@ contains
 
     integer :: i, j
     real(field_r), pointer :: tsoil_ptr(:,:), phiw_ptr(:,:)
+
+    if (.not. is_sampling_timestep(soil_xy_file_id)) return
 
     write(cheight,'(i4.4)') crossheight
     open(ifoutput,file='movh_tsoil.'//cexpnr,position='append',action='write')
@@ -451,6 +449,8 @@ contains
     real(field_r) :: tdef2_uvw, tdef2_xz, tdef2_xy, tdef2_yz
 
     if (.not. (lnetcdf .and. surf_enabled)) return
+
+    if (.not. is_sampling_timestep(surf_file_id)) return 
 
     if (isurf == 1) then
       call surf_file%get_pointer('Qnet', qnet_ptr)
