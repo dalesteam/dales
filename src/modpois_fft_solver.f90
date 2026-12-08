@@ -4,10 +4,9 @@ module modpois_fft_solver
   use modglobal,        only: itot, jtot, imax, jmax, kmax, ih, jh, i1, j1, dxi, dyi, PI, &
                               dzf, dzh
   use modfields,        only: rhobf, rhobh
-  use modfft_t,         only: fft_t, FORWARD_FFT, BACKWARD_FFT, fft_make_plan
-  use modmpi,           only: myidx, myidy, nprocx, nprocy
+  use modfft2d_t,       only: fft2d_t, FORWARD_FFT, BACKWARD_FFT, fft2d_make_plan
+  use modmpi,           only: myidx, myidy, nprocx, nprocy, comm3d
   use modprecision,     only: pois_r, longint
-  use modtranspose,     only: t_transposer
 
   implicit none
 
@@ -19,25 +18,16 @@ module modpois_fft_solver
   public :: fft_solve
   public :: fft_solver_exit
 
-  ! FFT engines
-  class(fft_t), allocatable :: fft_fwd_x !< Forward FFT in the x-direction.
-  class(fft_t), allocatable :: fft_bwd_x !< Backward FFT in the x-direcction.
-  class(fft_t), allocatable :: fft_fwd_y !< Forward FFT in the y-direction.
-  class(fft_t), allocatable :: fft_bwd_y !< Backward FFT in the y-direction.
-
-  type(t_transposer) :: transposer !< Transposer engine.
+  class(fft2d_t), allocatable :: fft
 
   real(pois_r), allocatable, target :: p_flat(:)
   real(pois_r), allocatable, target :: work(:)
 
   ! Helper pointers
-  real(pois_r), pointer :: Fp(:,:,:)
-  real(pois_r), pointer :: px(:,:,:)
-  real(pois_r), pointer :: py(:,:,:)
+  real(pois_r), pointer :: Fp(:,:,:) !< Pointer to the pressure field in Fourier space.
 
   integer :: iony !< Number of cells in the x-direction per processor when p is y-aligned.
   integer :: jonx !< Number of cells in the y-direction per processor when p is y-aligned.
-  integer :: konx !< Number of cells in the z-direction per processor when p is x or y-aligned.
 
   real(pois_r), allocatable :: xyrt(:,:) !< Eigenvalues of the Laplacian operator in the x-y plane.
   real(pois_r), allocatable :: d(:,:,:)  !< ?
@@ -63,73 +53,38 @@ contains
 
     integer(longint) :: sz !< Required size of the work space.
 
-    ! Initialize the transposer engine.
-    ! The transposer is wrapped in a derived type to easily support different backends (e.g. cuDecomp) in the future.
-    transposer = t_transposer()
+    ! In Fourier space, the pressure data will be "transposed" on the process grid.
+    ! I.e.: the x-direction will be distributed among the processes in the y-direction and vice-versa.
+    ! Here, we compute how many cell in the x-direction and y-direction each process will have after the FFTs.
+    iony = itot / nprocy
+    if (mod(itot, nprocy) /= 0) iony = iony + 1
 
-    ! TODO: why let this be handled by the transposer?
-    iony = transposer%iony
-    jonx = transposer%jonx
-    konx = transposer%konx
+    jonx = jtot / nprocx
+    if (mod(jtot, nprocx) /= 0) jonx = jonx + 1
 
     ! For a signal of length N, the FFT will result in floor(N/2) + 1 *complex* coefficients.
     ! Because we are dealing with real input data, the imaginary component of the first coefficient is always zero,
     ! and the imaginary component of the last coefficient is always zero if N is even.
     ! FFTW doesn't store these (at least when using the half-complex format), but other libraries might (like cuFFT).
     ! So, p_flat needs to be long enough to hold all complex coefficients of the longest signal.
+    ! Coincidentally, ih=jh=1 results in a large enough buffer.
 
-    block
-
-      integer :: n_coeff_x, n_coeff_y
-
-      n_coeff_x = itot / 2 + 1 ! Number of *complex* coefficients.
-      n_coeff_y = jtot / 2 + 1
-
-      sz = max( &
-        (imax + 2 * ih) * (jmax + 2 * jh) * kmax, & ! Before FFT; pressure data + halo's
-        (n_coeff_x * 2) * jmax * konx, &            ! After FFT in x-direction.
-        (n_coeff_y * 2) * (n_coeff_x * 2) * konx &  ! After FFT in y-direction.
-      )
-
-    end block
-
-    allocate(p_flat(sz))
+    allocate(p_flat((imax+2*ih)*(jmax+2*jh)*kmax))
     !$acc enter data create(p_flat)
 
     p(2-ih:i1+ih,2-jh:j1+jh,1:kmax) => p_flat(1:(imax+2*ih)*(jmax+2*jh)*kmax)
     Fp(1:iony,1:jonx,1:kmax) => p_flat(1:iony*jonx*kmax)
 
-    ! cuFFT requires the input data to be padded for in-place transforms.
-    if (backend_id == 200) then
-      px(1:itot+2,1:jmax,1:konx) => p_flat(1:(itot+2)*jmax*konx)
-      py(1:jtot+2,1:konx,1:iony) => p_flat(1:(jtot+2)*konx*iony)
-    else
-      px(1:itot,1:jmax,1:konx) => p_flat(1:itot*jmax*konx)
-      py(1:jtot,1:konx,1:iony) => p_flat(1:jtot*konx*iony)
-    end if
-
-    call fft_make_plan(fft_fwd_x, backend_id, FORWARD_FFT, itot, jmax*konx, p_flat, p_flat)
-    call fft_make_plan(fft_bwd_x, backend_id, BACKWARD_FFT, itot, jmax*konx, p_flat, p_flat)
-    call fft_make_plan(fft_fwd_y, backend_id, FORWARD_FFT, jtot, konx*iony, p_flat, p_flat)
-    call fft_make_plan(fft_bwd_y, backend_id, BACKWARD_FFT, jtot, konx*iony, p_flat, p_flat)
-
-    ! Work area can be used by the FFT engines and the transposer.
-    sz = max( &
-      fft_fwd_x%get_worksize(), &
-      fft_bwd_x%get_worksize(), &
-      fft_fwd_y%get_worksize(), &
-      fft_bwd_y%get_worksize(), &
-      transposer%get_buffer_size() &
+    call fft2d_make_plan( &
+      fft, &
+      backend_id, &
+      [itot, jtot, kmax], &
+      1, &
+      [nprocx, nprocy], &
+      [myidx, myidy], &
+      comm3d, &
+      p_flat &
     )
-
-    allocate(work(sz))
-    !$acc enter data create(work)
-    !$omp target enter data map(to: work)
-
-    call fft_fwd_x%set_workspace(work)
-    call fft_bwd_x%set_workspace(work)
-    call fft_fwd_y%set_workspace(work)
-    call fft_bwd_y%set_workspace(work)
 
     allocate( &
       xyrt(iony, jonx), &
@@ -190,6 +145,7 @@ contains
       end if
 
       ! Reorder the eigenvalues to match the data layout of the FFT backend.
+      ! TODO: move functionality to fft2d class.
       select case (backend_id)
         case(100) ! FFTW, half-complex format
           allocate(tmp(max(itot, jtot)))
@@ -262,19 +218,11 @@ contains
 
     integer :: i, j, k
 
-    call transposer%z_to_x(p, px, work)
-    call fft_fwd_x%exec(p_flat)
-    call transposer%x_to_y(px, py, work)
-    call fft_fwd_y%exec(p_flat)
-    call transposer%y_to_z(py, Fp, work)
+    call fft%exec(FORWARD_FFT)
 
     call tridiagional_solve
 
-    call transposer%z_to_y(Fp, py, work)
-    call fft_bwd_y%exec(p_flat)
-    call transposer%y_to_x(py, px, work)
-    call fft_bwd_x%exec(p_flat)
-    call transposer%x_to_z(px, p, work)
+    call fft%exec(BACKWARD_FFT)
 
     ! Normalize the result of the inverse FFTs.
     !$acc parallel loop collapse(3) default(present)
