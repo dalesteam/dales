@@ -63,6 +63,12 @@ module modlsmcrosssection
   logical :: surf_enabled = .false.
   logical :: lenable_gradients = .true.
   logical :: lenable_temp_more = .true.
+  logical :: lsubgrid_output = .true.
+  logical :: ltile_output = .true.
+  logical :: ltile_h = .true., ltile_le = .true., ltile_g = .true.
+  logical :: ltile_wthl = .true., ltile_wqt = .true., ltile_tskin = .true.
+  logical :: ltile_thlskin = .true., ltile_qtskin = .true., ltile_db = .true.
+  logical :: ltile_qnet = .true., ltile_obuk = .true., ltile_ustar = .true., ltile_ra = .true.
 
 contains
 
@@ -90,7 +96,9 @@ contains
 
     namelist/NAMLSMCROSSSECTION/ &
     lcross, lcrosssoil, dtav, crossheight, crossplane, &
-    lenable_gradients, lenable_temp_more
+    lenable_gradients, lenable_temp_more, lsubgrid_output, ltile_output, &
+    ltile_h, ltile_le, ltile_g, ltile_wthl, ltile_wqt, ltile_tskin, &
+    ltile_thlskin, ltile_qtskin, ltile_db, ltile_qnet, ltile_obuk, ltile_ustar, ltile_ra
 
     dtav = dtav_glob
     if(myid==0)then
@@ -121,6 +129,10 @@ contains
        call warning(routine, "Ignoring lenable_temp_more, extra LSM diagnostics are only available for isurf==1 or 11.")
      endif
 
+    if (lsubgrid_output .and. .not. (isurf == 1 .or. isurf == 11)) then
+      lsubgrid_output = .false.
+    end if
+
     call D_MPI_BCAST(dtav       ,1,0,comm3d,mpierr)
     call D_MPI_BCAST(lcross     ,1,0,comm3d,mpierr)
     call D_MPI_BCAST(lcrosssoil ,1,0,comm3d,mpierr)
@@ -128,6 +140,21 @@ contains
     call D_MPI_BCAST(crossplane ,1,0,comm3d,mpierr)
     call D_MPI_BCAST(lenable_gradients,1,0,comm3d,mpierr)
     call D_MPI_BCAST(lenable_temp_more,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(lsubgrid_output,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_output,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_h,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_le,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_g,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_wthl,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_wqt,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_tskin,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_thlskin,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_qtskin,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_db,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_qnet,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_obuk,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_ustar,1,0,comm3d,mpierr)
+    call D_MPI_BCAST(ltile_ra,1,0,comm3d,mpierr)
 
     idtav = int(dtav / tres, kind=kind(idtav))
     tnext = calc_next_time_from_interval(idtav)
@@ -222,34 +249,62 @@ contains
           call surf_file%add_var('resp_co2', 'CO2 respiration soil + plant', 'ppm m s-1', 'tt0t')
         end if
 
+        if (ltile_output) then
         do ilu_idx = 1, nlu
+          if (ltile_h) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_H', vname)
-          call surf_file%add_var(trim(vname), 'Tile sensible heat flux', 'W/m^2', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile sensible heat flux', 'W/m^2', surface_scalar_dims)
+          end if
+          if (ltile_le) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_LE', vname)
-          call surf_file%add_var(trim(vname), 'Tile latent heat flux', 'W/m^2', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile latent heat flux', 'W/m^2', surface_scalar_dims)
+          end if
+          if (ltile_g) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_G', vname)
-          call surf_file%add_var(trim(vname), 'Tile ground heat flux', 'W/m^2', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile ground heat flux', 'W/m^2', surface_scalar_dims)
+          end if
+          if (ltile_wthl) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_wthl', vname)
-          call surf_file%add_var(trim(vname), 'Tile kinematic heat flux', 'K m/s', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile kinematic heat flux', 'K m/s', surface_scalar_dims)
+          end if
+          if (ltile_wqt) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_wqt', vname)
-          call surf_file%add_var(trim(vname), 'Tile kinematic moisture flux', 'kg/kg m/s', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile kinematic moisture flux', 'kg/kg m/s', surface_scalar_dims)
+          end if
+          if (ltile_tskin) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_tskin', vname)
-          call surf_file%add_var(trim(vname), 'Tile skin temperature', 'K', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile skin temperature', 'K', surface_scalar_dims)
+          end if
+          if (ltile_thlskin) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_thlskin', vname)
-          call surf_file%add_var(trim(vname), 'Tile skin liquid water potential temperature', 'K', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile skin liquid water potential temperature', 'K', surface_scalar_dims)
+          end if
+          if (ltile_qtskin) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_qtskin', vname)
-          call surf_file%add_var(trim(vname), 'Tile skin specific humidity', 'kg/kg', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile skin specific humidity', 'kg/kg', surface_scalar_dims)
+          end if
+          if (ltile_db) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_db', vname)
-          call surf_file%add_var(trim(vname), 'Tile buoyancy difference surface-atmosphere', 'm s^-2', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile buoyancy difference surface-atmosphere', 'm s^-2', surface_scalar_dims)
+          end if
+          if (ltile_qnet) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_Qnet', vname)
-          call surf_file%add_var(trim(vname), 'Tile net radiation', 'W/m^2', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile net radiation', 'W/m^2', surface_scalar_dims)
+          end if
+          if (ltile_obuk) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_obuk', vname)
-          call surf_file%add_var(trim(vname), 'Tile Obukhov length', 'm', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile Obukhov length', 'm', surface_scalar_dims)
+          end if
+          if (ltile_ustar) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_ustar', vname)
-          call surf_file%add_var(trim(vname), 'Tile friction velocity', 'm/s^-1', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile friction velocity', 'm/s^-1', surface_scalar_dims)
+          end if
+          if (ltile_ra) then
           call make_tile_var_name(tile(ilu_idx)%lushort, '_ra', vname)
-          call surf_file%add_var(trim(vname), 'Tile aerodynamic resistance', 's/m', 'tt0t')
+          call surf_file%add_var(trim(vname), 'Tile aerodynamic resistance', 's/m', surface_scalar_dims)
+          end if
         end do
+        end if
       end if
 
       if (lenable_gradients) then
@@ -260,21 +315,24 @@ contains
       end if
 
       if (lenable_temp_more) then
-        call surf_file%add_var('thlskin', 'Grid-cell mean skin liquid water potential temperature', 'K', 'tt0t')
-        call surf_file%add_var('qtskin', 'Grid-cell mean skin specific humidity', 'kg/kg', 'tt0t')
-        call surf_file%add_var('db', 'Grid-cell mean buoyancy difference surface-atmosphere', 'm s^-2', 'tt0t')
-        call surf_file%add_var('thl0_1', 'Lowest model level liquid water potential temperature', 'K', 'tt0t')
-        call surf_file%add_var('qt0_1', 'Lowest model level specific humidity', 'kg/kg', 'tt0t')
-        call surf_file%add_var('sbtke', 'Lowest model level turbulent kinetic energy', 'm^2/s^2', 'tt0t')
-        call surf_file%add_var('ekm', 'Lowest model level momentum eddy diffusivity', 'm^2/s', 'tt0t')
-        call surf_file%add_var('tdef2', 'Lowest model level deformation term at the surface', 's^-2', 'tt0t')
-        call surf_file%add_var('tdef2_uvw', 'Surface deformation component from resolved velocity gradients', 's^-2', 'tt0t')
-        call surf_file%add_var('tdef2_xz', 'Surface deformation component from x-z shear', 's^-2', 'tt0t')
-        call surf_file%add_var('tdef2_xy', 'Surface deformation component from horizontal shear coupling', 's^-2', 'tt0t')
-        call surf_file%add_var('tdef2_yz', 'Surface deformation component from y-z shear', 's^-2', 'tt0t')
-        call surf_file%add_var('sbshr', 'Lowest model level shear', 'm^2/s^2', 'tt0t')
-        call surf_file%add_var('sbbuo', 'Lowest model level buoyancy', 'm^2/s^2', 'tt0t')
-        call surf_file%add_var('sbdiss', 'Lowest model level dissipation', 'm^2/s^2', 'tt0t')
+        call surf_file%add_var('thlskin', 'Grid-cell mean skin liquid water potential temperature', 'K', surface_scalar_dims)
+        call surf_file%add_var('qtskin', 'Grid-cell mean skin specific humidity', 'kg/kg', surface_scalar_dims)
+        call surf_file%add_var('db', 'Grid-cell mean buoyancy difference surface-atmosphere', 'm s^-2', surface_scalar_dims)
+        call surf_file%add_var('thl0_1', 'Lowest model level liquid water potential temperature', 'K', surface_scalar_dims)
+        call surf_file%add_var('qt0_1', 'Lowest model level specific humidity', 'kg/kg', surface_scalar_dims)
+      end if
+
+      if (lsubgrid_output) then
+        call surf_file%add_var('sbtke', 'Lowest model level turbulent kinetic energy', 'm^2/s^2', surface_scalar_dims)
+        call surf_file%add_var('ekm', 'Lowest model level momentum eddy diffusivity', 'm^2/s', surface_scalar_dims)
+        call surf_file%add_var('tdef2', 'Lowest model level deformation term at the surface', 's^-2', surface_scalar_dims)
+        call surf_file%add_var('tdef2_uvw', 'Surface deformation component from resolved velocity gradients', 's^-2', surface_scalar_dims)
+        call surf_file%add_var('tdef2_xz', 'Surface deformation component from x-z shear', 's^-2', surface_scalar_dims)
+        call surf_file%add_var('tdef2_xy', 'Surface deformation component from horizontal shear coupling', 's^-2', surface_scalar_dims)
+        call surf_file%add_var('tdef2_yz', 'Surface deformation component from y-z shear', 's^-2', surface_scalar_dims)
+        call surf_file%add_var('sbshr', 'Lowest model level shear', 'm^2/s^2', surface_scalar_dims)
+        call surf_file%add_var('sbbuo', 'Lowest model level buoyancy', 'm^2/s^2', surface_scalar_dims)
+        call surf_file%add_var('sbdiss', 'Lowest model level dissipation', 'm^2/s^2', surface_scalar_dims)
       end if
     end if
 
@@ -447,11 +505,13 @@ contains
       z0m_ptr(:,:) = z0m(2:i1,2:j1)
     else if (isurf == 11) then
       !$acc update host(H, LE, G0, tskin, qskin, obl, ustar, cliq, Wl, ra, rssoil, rsveg, f1, f2b, dudz, dvdz, dqtdz, dthldz, thl0, qt0)
+      if (ltile_output .or. enable_slurb) then
       do ilu_idx = 1, nlu
         !$acc update host(tile(ilu_idx)%H, tile(ilu_idx)%LE, tile(ilu_idx)%G, tile(ilu_idx)%wthl, tile(ilu_idx)%wqt, &
         !$acc& tile(ilu_idx)%tskin, tile(ilu_idx)%thlskin, tile(ilu_idx)%qtskin, tile(ilu_idx)%db, tile(ilu_idx)%Qnet, &
         !$acc& tile(ilu_idx)%obuk, tile(ilu_idx)%ustar, tile(ilu_idx)%ra)
       end do
+      end if
       call surf_file%get_pointer('H', h_ptr)
       call surf_file%get_pointer('LE', le_ptr)
       call surf_file%get_pointer('G0', g0_ptr)
@@ -470,13 +530,6 @@ contains
       h_ptr(:,:) = H(2:i1,2:j1)
       le_ptr(:,:) = LE(2:i1,2:j1)
       g0_ptr(:,:) = G0(2:i1,2:j1)
-      if (enable_slurb) then
-        do ilu_idx = 1, nlu
-          if (tile(ilu_idx)%lushort == 'slb') then
-            g0_ptr(:,:) = g0_ptr(:,:) + fraction_slurb(2:i1,2:j1) * tile(ilu_idx)%G(2:i1,2:j1)
-          end if
-        end do
-      end if
       tskin_ptr(:,:) = tskin(2:i1,2:j1)
       obuk_ptr(:,:) = obl(2:i1,2:j1)
       ustar_ptr(:,:) = ustar(2:i1,2:j1)
@@ -489,59 +542,87 @@ contains
       f2_b_ptr(:,:) = f2b(2:i1,2:j1)
       qnet_ptr(:,:) = Qnet(2:i1,2:j1)
 
+      if (ltile_output) then
       do ilu_idx = 1, nlu
+        if (ltile_h) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_H', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%H(2:i1,2:j1)
+        end if
 
+        if (ltile_le) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_LE', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%LE(2:i1,2:j1)
+        end if
 
+        if (ltile_g) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_G', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%G(2:i1,2:j1)
+        end if
 
+        if (ltile_wthl) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_wthl', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%wthl(2:i1,2:j1)
+        end if
 
+        if (ltile_wqt) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_wqt', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%wqt(2:i1,2:j1)
+        end if
 
+        if (ltile_tskin) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_tskin', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%tskin(2:i1,2:j1)
+        end if
 
+        if (ltile_thlskin) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_thlskin', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%thlskin(2:i1,2:j1)
+        end if
 
+        if (ltile_qtskin) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_qtskin', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%qtskin(2:i1,2:j1)
+        end if
 
+        if (ltile_db) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_db', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%db(2:i1,2:j1)
+        end if
 
+        if (ltile_qnet) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_Qnet', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%Qnet(2:i1,2:j1)
+        end if
 
+        if (ltile_obuk) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_obuk', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%obuk(2:i1,2:j1)
+        end if
 
+        if (ltile_ustar) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_ustar', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%ustar(2:i1,2:j1)
+        end if
 
+        if (ltile_ra) then
         call make_tile_var_name(tile(ilu_idx)%lushort, '_ra', vname)
         call surf_file%get_pointer(trim(vname), tile_ptr)
         tile_ptr(:,:) = tile(ilu_idx)%ra(2:i1,2:j1)
+        end if
       end do
+      end if
 
       if (lags) then
         call surf_file%get_pointer('an_co2', an_co2_ptr)
@@ -569,13 +650,30 @@ contains
         !$acc update host(tile(ilu_idx)%thlskin, tile(ilu_idx)%qtskin, tile(ilu_idx)%db, tile(ilu_idx)%frac)
       end do
 
-      !$acc update host(u0, v0, w0, ustar, dudz, dvdz)
-
       call surf_file%get_pointer('thlskin', thlskin_ptr)
       call surf_file%get_pointer('qtskin', qtskin_ptr)
       call surf_file%get_pointer('db', db_ptr)
       call surf_file%get_pointer('thl0_1', thl0_1_ptr)
       call surf_file%get_pointer('qt0_1', qt0_1_ptr)
+
+      thlskin_ptr(:,:) = tskin(2:i1,2:j1)
+      qtskin_ptr(:,:) = qskin(2:i1,2:j1)
+      thl0_1_ptr(:,:) = thl0(2:i1,2:j1,1)
+      qt0_1_ptr(:,:) = qt0(2:i1,2:j1,1)
+
+      db_ptr(:,:) = 0._field_r
+      do ilu_idx = 1, nlu
+        do j = 2, j1
+          do i = 2, i1
+            db_ptr(i,j) = db_ptr(i,j) + tile(ilu_idx)%frac(i,j) * tile(ilu_idx)%db(i,j)
+          end do
+        end do
+      end do
+    end if
+
+    if (lsubgrid_output) then
+      !$acc update host(u0, v0, w0, ustar, dudz, dvdz)
+
       call surf_file%get_pointer("sbtke", sbtke_ptr)
       call surf_file%get_pointer('ekm', ekm_ptr)
       call surf_file%get_pointer('tdef2', tdef2_ptr)
@@ -587,10 +685,6 @@ contains
       call surf_file%get_pointer("sbbuo", sbbuo_ptr)
       call surf_file%get_pointer("sbdiss", sbdiss_ptr)
 
-      thlskin_ptr(:,:) = tskin(2:i1,2:j1)
-      qtskin_ptr(:,:) = qskin(2:i1,2:j1)
-      thl0_1_ptr(:,:) = thl0(2:i1,2:j1,1)
-      qt0_1_ptr(:,:) = qt0(2:i1,2:j1,1)
       sbtke_ptr(:,:) = e120(2:i1,2:j1,1)**2 * rhobf(1)
       ekm_ptr(:,:) = ekm(2:i1,2:j1,1)
 
@@ -628,36 +722,32 @@ contains
       sbbuo_ptr(:,:) = sbbuo(2:i1,2:j1,1) * rhobf(1)
       sbdiss_ptr(:,:) = sbdiss(2:i1,2:j1,1) * rhobf(1)
 
-      db_ptr(:,:) = 0._field_r
-      do ilu_idx = 1, nlu
-        if (tile(ilu_idx)%lushort == "slb") then
-          cycle
-        endif
-        do j = 2, j1
-          do i = 2, i1
-            db_ptr(i,j) = db_ptr(i,j) + tile(ilu_idx)%frac(i,j) * tile(ilu_idx)%db(i,j)
-          end do
-        end do
-      end do
     end if
 
 
   end subroutine wrtsurf
 
-  !> Build tile variable names safely, stripping possible C-style NUL terminators.
+  !> Build tile variable names stripping null separators out.
+  !> some LSM input has null terminators, which messes up a simple name//suffix approach for netCDF.
   subroutine make_tile_var_name(raw_short_name, suffix, out_name)
     character(len=*), intent(in) :: raw_short_name
     character(len=*), intent(in) :: suffix
     character(len=*), intent(out) :: out_name
 
     character(len=64) :: base_name
+    character(len=64) :: routine = 'make_tile_var_name'
     integer :: nul_pos
 
     base_name = ' '
+    ! is the string null terminated? nul_pos will be > 0
     nul_pos = index(raw_short_name, achar(0))
 
     if (nul_pos > 0) then
-      if (nul_pos > 1) base_name = trim(raw_short_name(:nul_pos-1))
+      if (nul_pos > 1) then
+        base_name = trim(raw_short_name(:nul_pos-1))
+      else
+        call finish(routine, "Invalid raw_short_name!")
+      end if
     else
       base_name = trim(raw_short_name)
     end if
