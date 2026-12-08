@@ -323,7 +323,6 @@ program DALES
     !   3.9  WRITE RESTARTFILES AND DO STATISTICS
     !------------------------------------------------------
         if (simid == statid) then
-          call stats_limit_timestep
           call twostep
           !call coldedge
           call checksim
@@ -361,6 +360,7 @@ program DALES
           call writerestartfiles
 
           call write_output_files
+          call stats_limit_timestep
         end if
 
         call reset_tendencies

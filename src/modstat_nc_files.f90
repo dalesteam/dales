@@ -104,7 +104,6 @@ contains
     file_list(id)%file => file
     file_list(id)%dt_sample = int(dt_sample / tres, kind=longint)
     file_list(id)%tnextsample = calc_next_time_from_interval(file_list(id)%dt_sample)
-
     if (present(dt_write)) then
       if (mod(dt_write, dt_sample) > 1.0E-4_field_r) then
         call finish(routine, 'dt_write should be an integer multiple of&
