@@ -1,7 +1,7 @@
 !> Transposition routines for Poisson solver.
 module modtranspose
 
-  use modglobal,    only: itot, jtot, imax, jmax, kmax, i1, j1
+  use modglobal,    only: itot, jtot, imax, jmax, kmax, i1, j1, ih, jh
   use modmpi,       only: MPI_ALLTOALL, commrow, commcol, nprocs, nprocx, &
                           nprocy, MPI_REAL4, MPI_REAL8, MPI_DATATYPE, &
                           MPI_IN_PLACE
@@ -24,6 +24,8 @@ module modtranspose
   type :: transposer_t
     !> Pencil dimensions.
     integer :: iony, jonx, konx
+    !> Extra elements appended to each contiguous x- and y-pencil (e.g. for in-place real-to-complex FFTs).
+    integer :: pad_x = 0, pad_y = 0
     real(pois_r), allocatable :: workspace(:)
   contains
     procedure :: get_buffer_size => transpose_get_buffer_size
@@ -37,12 +39,25 @@ module modtranspose
 
   type(MPI_DATATYPE) :: MPI_DTYPE
 
+  ! TODO transposer
+  ! 1. loosen coupling to modmpi and modglobal
+  ! 2. implement backend for cu/hipDecomp
+
 contains
 
   !> Initialize transpose object.
-  pure function build_transposer() result(this)
+  !!
+  !! With padding, x-pencils have shape (itot + pad_x, jmax, konx) and y-pencils (jtot + pad_y, konx, iony).
+  !! The padding elements are never read or written by the transposes.
+  pure function build_transposer(pad_x, pad_y) result(this)
+
+    integer, intent(in), optional :: pad_x !< Padding of the x-pencils (default 0).
+    integer, intent(in), optional :: pad_y !< Padding of the y-pencils (default 0).
 
     type(transposer_t) :: this
+
+    if (present(pad_x)) this%pad_x = pad_x
+    if (present(pad_y)) this%pad_y = pad_y
 
     this%iony = itot / nprocy
     if (mod(itot, nprocy) > 0) this%iony = this%iony + 1
@@ -88,19 +103,20 @@ contains
   !!
   !! @param[in] pz Input data.
   !! @param[out] px Output data.
-  !! @param[out] buffer Buffer for transposing.
-  subroutine transpose_z_to_x(this, pz, px, buffer)
+  subroutine transpose_z_to_x(this, p)
 
-    class(transposer_t),          intent(in)  :: this
-    real(pois_r),        pointer, intent(in)  :: pz(:,:,:)
-    real(pois_r),        pointer, intent(in)  :: px(:,:,:)
-    real(pois_r),                 intent(out) :: buffer(:)
+    class(transposer_t),  intent(inout) :: this
+
+    real(pois_r), pointer, intent(inout) :: p(:)
 
     character(len=*), parameter :: routine = modname//'/transpose_z_to_x'
 
     integer :: i, j, k, n, ii
     integer :: n1, n2, n3
     integer :: mpierr
+
+    real(pois_r), pointer :: pz(:,:,:)
+    real(pois_r), pointer :: px(:,:,:)
 
 #if POIS_PRECISION == 64
      MPI_DTYPE = MPI_REAL8
@@ -110,10 +126,13 @@ contains
 
     if (ltimer) call timer_tic(routine, 2)
 
+    pz(2-ih:i1+ih,2-jh:j1+jh,1:kmax) => p(1:(imax+2*ih)*(jmax+2*jh)*kmax)
+    px(1:itot+this%pad_x,1:jmax,1:this%konx) => p(1:(itot+this%pad_x)*jmax*this%konx)
+
     n1 = imax
     n2 = jmax
     n3 = this%konx
-    
+
     !$acc parallel loop collapse(4) default(present) private(ii)
     do n = 0, nprocx-1
       do k = 1, n3
@@ -151,13 +170,11 @@ contains
   !!
   !! @param[in] px Input data.
   !! @param[out] pz Output data.
-  !! @param[out] buffer Buffer for transposing.
-  subroutine transpose_x_to_z(this, px, pz, buffer)
+  subroutine transpose_x_to_z(this, p)
 
-    class(transposer_t),          intent(in)  :: this
-    real(pois_r),        pointer, intent(in)  :: px(:,:,:)
-    real(pois_r),        pointer, intent(in)  :: pz(:,:,:)
-    real(pois_r),                 intent(out) :: buffer(:)
+    class(transposer_t), intent(inout) :: this
+
+    real(pois_r), pointer, intent(inout) :: p(:)
 
     character(len=*), parameter :: routine = modname//'/transpose_x_to_z'
 
@@ -165,7 +182,13 @@ contains
     integer :: n1, n2, n3
     integer :: mpierr
 
+    real(pois_r), pointer :: pz(:,:,:)
+    real(pois_r), pointer :: px(:,:,:)
+
     if (ltimer) call timer_tic(routine, 2)
+
+    pz(2-ih:i1+ih,2-jh:j1+jh,1:kmax) => p(1:(imax+2*ih)*(jmax+2*jh)*kmax)
+    px(1:itot+this%pad_x,1:jmax,1:this%konx) => p(1:(itot+this%pad_x)*jmax*this%konx)
       
     n1 = imax
     n2 = jmax
@@ -208,13 +231,11 @@ contains
   !!
   !! @param[in] px Input data.
   !! @param[out] py Output data.
-  !! @param[out] buffer Buffer for transposing.
-  subroutine transpose_x_to_y(this, px, py, buffer)
+  subroutine transpose_x_to_y(this, p)
 
-    class(transposer_t),          intent(in)  :: this
-    real(pois_r),        pointer, intent(in)  :: px(:,:,:)
-    real(pois_r),        pointer, intent(in)  :: py(:,:,:)
-    real(pois_r),                 intent(out) :: buffer(:)
+    class(transposer_t), intent(inout) :: this
+
+    real(pois_r), pointer, intent(inout) :: p(:)
 
     character(len=*), parameter :: routine = modname//'/transpose_x_to_y'
 
@@ -222,7 +243,13 @@ contains
     integer :: n1, n2, n3
     integer :: mpierr
 
+    real(pois_r), pointer :: px(:,:,:)
+    real(pois_r), pointer :: py(:,:,:)
+
     if (ltimer) call timer_tic(routine, 2)
+
+    px(1:itot+this%pad_x,1:jmax,1:this%konx) => p(1:(itot+this%pad_x)*jmax*this%konx)
+    py(1:jtot+this%pad_y,1:this%konx,1:this%iony) => p(1:this%iony*(jtot+this%pad_y)*this%konx)
 
     n1 = this%iony
     n2 = jmax
@@ -266,13 +293,11 @@ contains
   !!
   !! @param[in] py Input data.
   !! @param[out] px Output data.
-  !! @param[out] buffer Buffer for transposing.
-  subroutine transpose_y_to_x(this, py, px, buffer)
+  subroutine transpose_y_to_x(this, p)
 
-    class(transposer_t),          intent(in)  :: this
-    real(pois_r),        pointer, intent(in)  :: py(:,:,:)
-    real(pois_r),        pointer, intent(in)  :: px(:,:,:)
-    real(pois_r),                 intent(out) :: buffer(:)
+    class(transposer_t),          intent(inout) :: this
+
+    real(pois_r), pointer, intent(in) :: p(:)
 
     character(len=*), parameter :: routine = modname//'/transpose_y_to_x'
 
@@ -280,7 +305,13 @@ contains
     integer :: n1, n2, n3
     integer :: mpierr
 
+    real(pois_r), pointer :: px(:,:,:)
+    real(pois_r), pointer :: py(:,:,:)
+
     if (ltimer) call timer_tic(routine, 2)
+
+    px(1:itot+this%pad_x,1:jmax,1:this%konx) => p(1:(itot+this%pad_x)*jmax*this%konx)
+    py(1:jtot+this%pad_y,1:this%konx,1:this%iony) => p(1:this%iony*(jtot+this%pad_y)*this%konx)
 
     n1 = this%iony
     n2 = jmax
@@ -324,13 +355,11 @@ contains
   !!
   !! @param[in] py Input data.
   !! @param[out] pz Output data.
-  !! @param[out] buffer Buffer for transposing.
-  subroutine transpose_y_to_z(this, py, pz, buffer)
+  subroutine transpose_y_to_z(this, p)
 
-    class(transposer_t),          intent(in)  :: this
-    real(pois_r),        pointer, intent(in)  :: py(:,:,:)
-    real(pois_r),        pointer, intent(in)  :: pz(:,:,:)
-    real(pois_r),                 intent(out) :: buffer(:)
+    class(transposer_t), intent(inout) :: this
+
+    real(pois_r), pointer, intent(inout) :: p(:)
 
     character(len=*), parameter :: routine = modname//'/transpose_y_to_z'
 
@@ -338,7 +367,13 @@ contains
     integer :: n1, n2, n3
     integer :: mpierr
 
+    real(pois_r), pointer :: py(:,:,:)
+    real(pois_r), pointer :: pz(:,:,:)
+
     if (ltimer) call timer_tic(routine, 2)
+
+    py(1:jtot+this%pad_y,1:this%konx,1:this%iony) => p(1:this%iony*(jtot+this%pad_y)*this%konx)
+    pz(1:this%iony,1:this%jonx,1:kmax) => p(1:this%iony*this%jonx*kmax)
 
     n1 = this%jonx
     n2 = this%iony
@@ -382,13 +417,11 @@ contains
   !!
   !! @param[in] py Input data.
   !! @param[out] px Output data.
-  !! @param[out] buffer Buffer for transposing.
-  subroutine transpose_z_to_y(this, pz, py, buffer)
+  subroutine transpose_z_to_y(this, p)
 
-    class(transposer_t),          intent(in)  :: this
-    real(pois_r),        pointer, intent(in)  :: pz(:,:,:)
-    real(pois_r),        pointer, intent(in)  :: py(:,:,:)
-    real(pois_r),                 intent(out) :: buffer(:)
+    class(transposer_t),          intent(inout) :: this
+
+    real(pois_r), pointer, intent(inout) :: p(:)
 
     character(len=*), parameter :: routine = modname//'/transpose_z_to_y'
 
@@ -396,7 +429,13 @@ contains
     integer :: n1, n2, n3
     integer :: mpierr
 
+    real(pois_r), pointer :: py(:,:,:)
+    real(pois_r), pointer :: pz(:,:,:)
+
     if (ltimer) call timer_tic(routine, 2)
+
+    py(1:jtot+this%pad_y,1:this%konx,1:this%iony) => p(1:this%iony*(jtot+this%pad_y)*this%konx)
+    pz(1:this%iony,1:this%jonx,1:kmax) => p(1:this%iony*this%jonx*kmax)
 
     n1 = this%jonx
     n2 = this%iony
