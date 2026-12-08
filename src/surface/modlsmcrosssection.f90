@@ -139,13 +139,13 @@ contains
       if (crossheight < 1 .or. crossheight > ksoilmax .or. crossplane_global < 1 .or. crossplane_global > jtot + 1) then
         call finish(routine, 'lsmcrosssection: lsmcrosssection out of range')
       end if
-      crossplane_local = crossplane_global - myidy * jmax + 1
       if (.not. ladaptive .and. abs(dtav/dtmax-nint(dtav/dtmax))>1e-4) then
         call finish(routine, 'lsmcrosssection: dtav should be a integer multiple of dtmax')
       end if
-
+      
       if (.not. lnetcdf) return
-
+      
+      crossplane_local = global_to_local_coordinate(crossplane_global, axis=coordinate_axis_y, crossplane_class)
       if (crossplane_class == coordinate_index_interior) then
         call crosssection_dimensions(crosssection_xz, scalar_dims=scalar_dims, soil=.true., &
                    add_slice_coordinate=lcrosssection_add_slice_coordinate)
