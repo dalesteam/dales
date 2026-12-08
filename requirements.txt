@@ -2,3 +2,4 @@
 f90nml
 pytest
 xarray
+netcdf4
