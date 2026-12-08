@@ -7,6 +7,7 @@ module modstat_nc_files
   use modnetcdf_file_t, only: netcdf_file_t
   use modprecision,     only: field_r, longint
   use modtimer,         only: timer_tic, timer_toc
+  use tstep,            only: is_time_due calc_next_time_from_interval, limit_dt_to_time
 
   implicit none
 
@@ -28,6 +29,8 @@ module modstat_nc_files
     class(netcdf_file_t), pointer :: file => null()
     integer(longint) :: dt_sample
     integer(longint) :: dt_write
+    integer(longint) :: tnextsample
+    integer(longint) :: tnextwrite
   end type netcdf_file_list_entry_t
 
   integer :: nfiles = 0 !< Number of active output files
@@ -44,7 +47,7 @@ contains
     logical :: do_sample !< True if sampling should be done for this file.
 
     if (rk3step == 3 .and. timee > 0.001) then
-      do_sample = mod(timee, file_list(id)%dt_sample) == 0.0_field_r
+      do_sample = is_time_due(file_list(id)%tnextsample)
     else
       do_sample = .false.
     end if
@@ -59,7 +62,7 @@ contains
     logical :: do_write !< True if writing should be done for this file.
 
     if (rk3step == 3 .and. timee > 0.001) then
-      do_write = mod(timee, file_list(id)%dt_write) == 0.0_field_r
+      do_write = is_time_due(file_list(id)%tnextwrite)
     else
       do_write = .false.
     end if
@@ -100,6 +103,7 @@ contains
 
     file_list(id)%file => file
     file_list(id)%dt_sample = int(dt_sample / tres, kind=longint)
+    file_list(id)%tnextsample = calc_next_time_from_interval(timee, file_list(id)%dt_sample)
 
     if (present(dt_write)) then
       if (mod(dt_write, dt_sample) > 1.0E-4_field_r) then
@@ -107,8 +111,10 @@ contains
           & dt_sample (file: '//trim(file%filename)//')')
       end if
       file_list(id)%dt_write = int(dt_write / tres, kind=longint)
+      file_list(id)%tnextwrite = calc_next_time_from_interval(timee, file_list(id)%dt_write)
     else
       file_list(id)%dt_write = file_list(id)%dt_sample
+      file_list(id)%tnextwrite = calc_next_time_from_interval(timee, file_list(id)%dt_write)
     end if
 
   end subroutine add_output_file
@@ -158,9 +164,9 @@ contains
       do ifile = 1, nfiles
         dts = file_list(ifile)%dt_sample
         dtw = file_list(ifile)%dt_write
-        time_left = min(dts - mod(timee, dts), &
-                        dtw - mod(timee, dtw))
-        dt_lim = min(dt_lim, time_left)
+        file_list(ifile)%tnextsample = calc_next_time_from_interval(timee, dts)
+        file_list(ifile)%tnextwrite = calc_next_time_from_interval(timee, dtw)
+        limit_dt_to_time([file_list(ifile)%tnextwrite, file_list(ifile)%tnextsample])
       end do
     end if
 
