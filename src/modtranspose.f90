@@ -24,6 +24,7 @@ module modtranspose
   type :: transposer_t
     !> Pencil dimensions.
     integer :: iony, jonx, konx
+    real(pois_r), allocatable :: workspace(:)
   contains
     procedure :: get_buffer_size => transpose_get_buffer_size
     procedure :: z_to_x => transpose_z_to_x
@@ -51,6 +52,10 @@ contains
 
     this%konx = kmax / nprocx
     if (mod(kmax, nprocx) > 0) this%konx = this%konx + 1
+
+    if (allocated(this%workspace)) deallocate(this%workspace)
+
+    allocate(this%workspace(this%get_buffer_size()))
 
   end function build_transposer
 
@@ -115,15 +120,15 @@ contains
         do j = 1, n2
           do i = 1, n1
             ii = i + (j-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            if (k+n*n3 <= kmax) buffer(ii) = pz(i+1,j+1,k+n*n3) 
+            if (k+n*n3 <= kmax) this%workspace(ii) = pz(i+1,j+1,k+n*n3)
           end do
         end do
       end do
     end do
 
-    !$acc host_data use_device(buffer)
+    !$acc host_data use_device(this%workspace)
     call MPI_ALLTOALL(MPI_IN_PLACE, 0, MPI_DTYPE, &
-                      buffer, n1*n2*n3, MPI_DTYPE, commrow, mpierr)
+                      this%workspace, n1*n2*n3, MPI_DTYPE, commrow, mpierr)
     !$acc end host_data
 
     !$acc parallel loop collapse(4) default(present) private(ii)
@@ -132,7 +137,7 @@ contains
         do j = 1, n2
           do i = 1, n1
             ii = i + (j-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            px(i+n*n1,j,k) = buffer(ii)
+            px(i+n*n1,j,k) = this%workspace(ii)
           end do
         end do
       end do
@@ -172,15 +177,15 @@ contains
         do j = 1, n2
           do i = 1, n1
             ii = i + (j-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            buffer(ii) = px(i+n*n1,j,k)
+            this%workspace(ii) = px(i+n*n1,j,k)
           end do
         end do
       end do
     end do
 
-    !$acc host_data use_device(buffer)
+    !$acc host_data use_device(this%workspace)
     call MPI_ALLTOALL(MPI_IN_PLACE, 0, MPI_DTYPE, &
-                      buffer, n1*n2*n3, MPI_DTYPE, commrow, mpierr)
+                      this%workspace, n1*n2*n3, MPI_DTYPE, commrow, mpierr)
     !$acc end host_data
 
     !$acc parallel loop collapse(4) default(present) private(ii)
@@ -189,7 +194,7 @@ contains
         do j = 1, n2
           do i = 1, n1
             ii = i + (j-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            if (k+n*n3 <= kmax) pz(i+1,j+1,k+n*n3) = buffer(ii)
+            if (k+n*n3 <= kmax) pz(i+1,j+1,k+n*n3) = this%workspace(ii)
           end do
         end do
       end do
@@ -229,15 +234,15 @@ contains
         do j = 1, n2
           do i = 1, n1
             ii = i + (j-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            if (i+n*n1 <= itot) buffer(ii) = px(i+n*n1,j,k)
+            if (i+n*n1 <= itot) this%workspace(ii) = px(i+n*n1,j,k)
           end do
         end do
       end do
     end do
 
-    !$acc host_data use_device(buffer)
+    !$acc host_data use_device(this%workspace)
     call MPI_ALLTOALL(MPI_IN_PLACE, 0, MPI_DTYPE, &
-                      buffer, n1*n2*n3, MPI_DTYPE, &
+                      this%workspace, n1*n2*n3, MPI_DTYPE, &
                       commcol, mpierr)
     !$acc end host_data
 
@@ -247,7 +252,7 @@ contains
         do i = 1, n1
           do j = 1, n2
             ii = i + (j-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            py(j+n*n2,k,i) = buffer(ii)
+            py(j+n*n2,k,i) = this%workspace(ii)
           end do
         end do
       end do
@@ -287,15 +292,15 @@ contains
         do i = 1, n1
           do j = 1, n2
             ii = i + (j-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            buffer(ii) = py(j+n*n2,k,i)
+            this%workspace(ii) = py(j+n*n2,k,i)
           end do
         end do
       end do
     end do
 
-    !$acc host_data use_device(buffer)
+    !$acc host_data use_device(this%workspace)
     call MPI_ALLTOALL(MPI_IN_PLACE, 0, MPI_DTYPE, &
-                      buffer, n1*n2*n3, MPI_DTYPE, &
+                      this%workspace, n1*n2*n3, MPI_DTYPE, &
                       commcol, mpierr)
     !$acc end host_data
 
@@ -305,7 +310,7 @@ contains
         do j = 1, n2
           do i = 1, n1
             ii = i + (j-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            if (i+n*n1 <= itot) px(i+n*n1,j,k) = buffer(ii)
+            if (i+n*n1 <= itot) px(i+n*n1,j,k) = this%workspace(ii)
           end do
         end do
       end do
@@ -345,15 +350,15 @@ contains
         do i = 1, n2
           do j = 1, n1
             ii = j + (i-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            if (j+n*n1 <= jtot) buffer(ii) = py(j+n*n1,k,i)
+            if (j+n*n1 <= jtot) this%workspace(ii) = py(j+n*n1,k,i)
           end do
         end do
       end do
     end do
 
-    !$acc host_data use_device(buffer)
+    !$acc host_data use_device(this%workspace)
     call MPI_ALLTOALL(MPI_IN_PLACE, 0, MPI_DTYPE, &
-                      buffer, n1*n2*n3, MPI_DTYPE, &
+                      this%workspace, n1*n2*n3, MPI_DTYPE, &
                       commrow, mpierr)
     !$acc end host_data
 
@@ -363,7 +368,7 @@ contains
         do j = 1, n1
           do i = 1, n2
             ii = j + (i-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            if (k+n*n3 <= kmax) pz(i,j,k+n*n3) = buffer(ii)
+            if (k+n*n3 <= kmax) pz(i,j,k+n*n3) = this%workspace(ii)
           end do
         end do
       end do
@@ -403,15 +408,15 @@ contains
         do j = 1, n1
           do i = 1, n2
             ii = j + (i-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            if (k+n*n3 <= kmax) buffer(ii) = pz(i,j,k+n*n3)
+            if (k+n*n3 <= kmax) this%workspace(ii) = pz(i,j,k+n*n3)
           end do
         end do
       end do
     end do
 
-    !$acc host_data use_device(buffer)
+    !$acc host_data use_device(this%workspace)
     call MPI_ALLTOALL(MPI_IN_PLACE, 0, MPI_DTYPE, &
-                      buffer, n1*n2*n3, MPI_DTYPE, &
+                      this%workspace, n1*n2*n3, MPI_DTYPE, &
                       commrow, mpierr)
     !$acc end host_data
 
@@ -421,7 +426,7 @@ contains
         do i = 1, n2
           do j = 1, n1
             ii = j + (i-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            if (j+n*n1 <= jtot) py(j+n*n1,k,i) = buffer(ii)
+            if (j+n*n1 <= jtot) py(j+n*n1,k,i) = this%workspace(ii)
           end do
         end do
       end do
