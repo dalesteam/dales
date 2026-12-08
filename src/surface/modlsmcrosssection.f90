@@ -28,7 +28,7 @@ module modlsmcrosssection
   use modlogging,         only : finish, warning
   use modnetcdf_file_t,   only : cross_section_file_t
   use modprecision,       only : field_r
-  use modstat_nc_files,   only : add_output_file
+  use modstat_nc_files,   only : add_output_file, is_sampling_timestep
   use modsurfdata,        only : ksoilmax
 
   implicit none
@@ -92,6 +92,8 @@ contains
     integer :: ierr, crossplane_global, ilu_idx, crossplane_class
     real(field_r) :: loc
     character(len=4) :: cloc
+    character(len=5) :: scalar_dims
+    character(len=4) :: surface_scalar_dims
     character(len=64) :: vname
 
     namelist/NAMLSMCROSSSECTION/ &
@@ -202,52 +204,51 @@ contains
     end if
 
     if (lcross.and.lnetcdf) then
-      call crosssection_dimensions(crosssection_xy, scalar_dims=scalar_dims, soil=.false., &
-              add_slice_coordinate=lcrosssection_add_slice_coordinate)
+      call crosssection_dimensions(crosssection_xy, scalar_dims=surface_scalar_dims)
       surf_file = cross_section_file_t(trim(output_prefix)//'surfcross', nx=itot, ny=jtot, lgpu=.false.)
       surf_enabled = .true.
       call add_output_file(surf_file, dtav, surf_file_id)
 
       if (isurf == 1) then
-        call surf_file%add_var('Qnet', 'Net radiation', 'W/m^2', 'tt0t')
-        call surf_file%add_var('H', 'Sensible heat flux', 'W/m^2', 'tt0t')
-        call surf_file%add_var('LE', 'Latent heat flux', 'W/m^2', 'tt0t')
-        call surf_file%add_var('G0', 'Ground heat flux', 'W/m^2', 'tt0t')
-        call surf_file%add_var('tskin', 'Skin temperature', 'K', 'tt0t')
-        call surf_file%add_var('tendskin', 'Skin tendency', 'W/m^2', 'tt0t')
-        call surf_file%add_var('rs', 'Surface resistance', 's/m', 'tt0t')
-        call surf_file%add_var('ra', 'Aerodynamic resistance', 's/m', 'tt0t')
-        call surf_file%add_var('cliq', 'Fraction of vegetated surface covered with liquid water', '-', 'tt0t')
-        call surf_file%add_var('Wl', 'Liquid water reservoir', 'm', 'tt0t')
-        call surf_file%add_var('rssoil', 'Soil evaporation resistance', 's/m', 'tt0t')
-        call surf_file%add_var('rsveg', 'Vegetation resistance', 's/m', 'tt0t')
+        call surf_file%add_var('Qnet', 'Net radiation', 'W/m^2', surface_scalar_dims)
+        call surf_file%add_var('H', 'Sensible heat flux', 'W/m^2', surface_scalar_dims)
+        call surf_file%add_var('LE', 'Latent heat flux', 'W/m^2', surface_scalar_dims)
+        call surf_file%add_var('G0', 'Ground heat flux', 'W/m^2', surface_scalar_dims)
+        call surf_file%add_var('tskin', 'Skin temperature', 'K', surface_scalar_dims)
+        call surf_file%add_var('tendskin', 'Skin tendency', 'W/m^2', surface_scalar_dims)
+        call surf_file%add_var('rs', 'Surface resistance', 's/m', surface_scalar_dims)
+        call surf_file%add_var('ra', 'Aerodynamic resistance', 's/m', surface_scalar_dims)
+        call surf_file%add_var('cliq', 'Fraction of vegetated surface covered with liquid water', '-', surface_scalar_dims)
+        call surf_file%add_var('Wl', 'Liquid water reservoir', 'm', surface_scalar_dims)
+        call surf_file%add_var('rssoil', 'Soil evaporation resistance', 's/m', surface_scalar_dims)
+        call surf_file%add_var('rsveg', 'Vegetation resistance', 's/m', surface_scalar_dims)
       else if (isurf == 2) then
-        call surf_file%add_var('hfss', 'Surface upward sensible heat flux', 'W/m^2', 'tt0t')
-        call surf_file%add_var('hfls', 'Surface upward latent heat flux', 'W/m^2', 'tt0t')
-        call surf_file%add_var('obuk', 'Obukhov length', 'm', 'tt0t')
-        call surf_file%add_var('ustar', 'Friction velocity', 'm/s^-1', 'tt0t')
-        call surf_file%add_var('Cs', 'Drag coefficient for scalars', '-', 'tt0t')
-        call surf_file%add_var('Cm', 'Drag coefficient for momentum', '-', 'tt0t')
-        call surf_file%add_var('z0h', 'Surface roughness length for heat', 'm', 'tt0t')
-        call surf_file%add_var('z0m', 'Surface roughness length for momentum', 'm', 'tt0t')
+        call surf_file%add_var('hfss', 'Surface upward sensible heat flux', 'W/m^2', surface_scalar_dims)
+        call surf_file%add_var('hfls', 'Surface upward latent heat flux', 'W/m^2', surface_scalar_dims)
+        call surf_file%add_var('obuk', 'Obukhov length', 'm', surface_scalar_dims)
+        call surf_file%add_var('ustar', 'Friction velocity', 'm/s^-1', surface_scalar_dims)
+        call surf_file%add_var('Cs', 'Drag coefficient for scalars', '-', surface_scalar_dims)
+        call surf_file%add_var('Cm', 'Drag coefficient for momentum', '-', surface_scalar_dims)
+        call surf_file%add_var('z0h', 'Surface roughness length for heat', 'm', surface_scalar_dims)
+        call surf_file%add_var('z0m', 'Surface roughness length for momentum', 'm', surface_scalar_dims)
       else if (isurf == 11) then
-        call surf_file%add_var('H', 'Sensible heat flux', 'W/m^2', 'tt0t')
-        call surf_file%add_var('LE', 'Latent heat flux', 'W/m^2', 'tt0t')
-        call surf_file%add_var('G0', 'Ground heat flux', 'W/m^2', 'tt0t')
-        call surf_file%add_var('tskin', 'Skin temperature', 'K', 'tt0t')
-        call surf_file%add_var('obuk', 'Obukhov length', 'm', 'tt0t')
-        call surf_file%add_var('ustar', 'Friction velocity', 'm/s^-1', 'tt0t')
-        call surf_file%add_var('cliq', 'Fraction of vegetated surface covered with liquid water', '-', 'tt0t')
-        call surf_file%add_var('wl', 'Liquid water reservoir', 'm', 'tt0t')
-        call surf_file%add_var('ra', 'Aerodynamic resistance', 's/m', 'tt0t')
-        call surf_file%add_var('rssoil', 'Soil evaporation resistance', 's/m', 'tt0t')
-        call surf_file%add_var('rsveg', 'Vegetation resistance', 's/m', 'tt0t')
-        call surf_file%add_var('f1', 'f1(SWD) function vegetation resistance', 's/m', 'tt0t')
-        call surf_file%add_var('f2_b', 'f2(theta) function soil resistance', 's/m', 'tt0t')
-        call surf_file%add_var('Qnet', 'Net radiation', 'W/m^2', 'tt0t')
+        call surf_file%add_var('H', 'Sensible heat flux', 'W/m^2', surface_scalar_dims)
+        call surf_file%add_var('LE', 'Latent heat flux', 'W/m^2', surface_scalar_dims)
+        call surf_file%add_var('G0', 'Ground heat flux', 'W/m^2', surface_scalar_dims)
+        call surf_file%add_var('tskin', 'Skin temperature', 'K', surface_scalar_dims)
+        call surf_file%add_var('obuk', 'Obukhov length', 'm', surface_scalar_dims)
+        call surf_file%add_var('ustar', 'Friction velocity', 'm/s^-1', surface_scalar_dims)
+        call surf_file%add_var('cliq', 'Fraction of vegetated surface covered with liquid water', '-', surface_scalar_dims)
+        call surf_file%add_var('wl', 'Liquid water reservoir', 'm', surface_scalar_dims)
+        call surf_file%add_var('ra', 'Aerodynamic resistance', 's/m', surface_scalar_dims)
+        call surf_file%add_var('rssoil', 'Soil evaporation resistance', 's/m', surface_scalar_dims)
+        call surf_file%add_var('rsveg', 'Vegetation resistance', 's/m', surface_scalar_dims)
+        call surf_file%add_var('f1', 'f1(SWD) function vegetation resistance', 's/m', surface_scalar_dims)
+        call surf_file%add_var('f2_b', 'f2(theta) function soil resistance', 's/m', surface_scalar_dims)
+        call surf_file%add_var('Qnet', 'Net radiation', 'W/m^2', surface_scalar_dims)
         if (lags) then
-          call surf_file%add_var('an_co2', 'Net CO2 assimilation', 'ppm m s-1', 'tt0t')
-          call surf_file%add_var('resp_co2', 'CO2 respiration soil + plant', 'ppm m s-1', 'tt0t')
+          call surf_file%add_var('an_co2', 'Net CO2 assimilation', 'ppm m s-1', surface_scalar_dims)
+          call surf_file%add_var('resp_co2', 'CO2 respiration soil + plant', 'ppm m s-1', surface_scalar_dims)
         end if
 
         if (ltile_output) then
@@ -309,10 +310,10 @@ contains
       end if
 
       if (lenable_gradients) then
-        call surf_file%add_var('dudz', 'U-wind gradient in surface layer', 's^-1', 'tt0t')
-        call surf_file%add_var('dvdz', 'V-wind gradient in surface layer', 's^-1', 'tt0t')
-        call surf_file%add_var('dqtdz', 'Specific humidity gradient in surface layer', 'kg kg^-1 m^-1', 'tt0t')
-        call surf_file%add_var('dthldz', 'Liquid water potential temperature gradient in surface layer', 'K m^-1', 'tt0t')
+        call surf_file%add_var('dudz', 'U-wind gradient in surface layer', 's^-1', surface_scalar_dims)
+        call surf_file%add_var('dvdz', 'V-wind gradient in surface layer', 's^-1', surface_scalar_dims)
+        call surf_file%add_var('dqtdz', 'Specific humidity gradient in surface layer', 'kg kg^-1 m^-1', surface_scalar_dims)
+        call surf_file%add_var('dthldz', 'Liquid water potential temperature gradient in surface layer', 'K m^-1', surface_scalar_dims)
       end if
 
       if (lenable_temp_more) then
@@ -340,7 +341,8 @@ contains
   end subroutine initlsmcrosssection
 !>Run lsmcrosssection. Mainly timekeeping
   subroutine lsmcrosssection
-    use modglobal, only : rk3step, timee, dt_lim
+    use modglobal, only : rk3step
+    use modstat_nc, only : lnetcdf
 
     implicit none
 
@@ -508,8 +510,6 @@ contains
       !$acc update host(H, LE, G0, tskin, qskin, obl, ustar, cliq, Wl, ra, rssoil, rsveg, f1, f2b, dudz, dvdz, dqtdz, dthldz, thl0, qt0)
       !$omp target update from(h,le,g0,tskin,obl,ustar,cliq,wl,ra,rssoil,&
       !$omp& rsveg,f1,f2b,qnet)
-      !$omp target update from(H, LE, G0, tskin, obl, ustar, cliq, Wl, ra, rssoil, &
-      !$omp& rsveg, f1, f2b, Qnet)
       if (ltile_output .or. enable_slurb) then
       do ilu_idx = 1, nlu
         !$acc update host(tile(ilu_idx)%H, tile(ilu_idx)%LE, tile(ilu_idx)%G, tile(ilu_idx)%wthl, tile(ilu_idx)%wqt, &
