@@ -28,7 +28,7 @@
 !
 
 module modpois
-use modglobal,    only : ifnamopt, checknamelisterror
+use modglobal,    only : ifnamopt, checknamelisterror, lperiodic
 use modmpi,       only : myid, commwrld, d_mpi_bcast
 use modprecision, only : pois_r
 use modpois_data, only: p, Fp, d, xyrt, pup, pvp, pwp, a, b, c, ps, pe, qs, &
@@ -36,6 +36,8 @@ use modpois_data, only: p, Fp, d, xyrt, pup, pvp, pwp, a, b, c, ps, pe, qs, &
                           maxiter_precond, hypre_logging, psolver, solver_id
 use modtimer
 use modlogging,   only: finish
+use modpois_fft_solver, only: fft_solver_init, fft_solve, fft_solver_exit
+use modchecksim, only: chkdiv
 implicit none
 character(len=*), parameter :: modname = 'modpois'
 private
@@ -84,41 +86,31 @@ contains
 
   subroutine initpois
     use modglobal, only : i1,j1,ih,jh,k1,kmax
-    use modfft2d, only : fft2dinit
-    use modfftw, only : fftwinit
     use modhypre, only : inithypre_grid, inithypre_solver
-    use modcufft, only : cufftinit
 
     implicit none
 
     character(len=*), parameter :: routine = modname//'/initpois'
 
-#ifdef DALES_GPU
-    if (solver_id /= 200) then
-       call finish(routine, 'Running on GPU requires solver_id = 200 (cufft)')
-    end if
-#endif
+    call fft_solver_init(solver_id, lperiodic, p)
 
-    if (solver_id == 0) then
-      call fft2dinit(p, Fp, d, xyrt, ps, pe, qs, qe)
-    else if (solver_id == 100) then
-      ! FFTW based solver
-      call fftwinit(p, Fp, d, xyrt, ps,pe,qs,qe)
-    else if (solver_id == 200) then
-      call cufftinit(p, Fp, d, xyrt, ps, pe, qs, qe)
-    else
-      ! HYPRE based solver
+    select case (solver_id)
+      case (0, 100, 200) ! FFT-based solvers
+        call fft_solver_init(solver_id, lperiodic, p)
+      case default ! TODO: add explicit value for solver_id for HYPRE solver
+        ! HYPRE based solver
 
-      ! by default, DALES does not fallback on FFT based solver when HYPRE doesn't converge. If you do want that:
-      ! (1) uncomment this line, and
-      !call fft2dinit(p, Fp, d, xyrt, ps,pe,qs,qe)
+        ! by default, DALES does not fallback on FFT based solver when HYPRE doesn't converge. If you do want that:
+        ! (1) uncomment this line, and
+        !call fft_solver_init(0, lperiodic, p)
 
-      ! 2) comment out this line
-      allocate(p(2-ih:i1+ih,2-jh:j1+jh,kmax))
+        ! 2) comment out this line
+        allocate(p(2-ih:i1+ih,2-jh:j1+jh,kmax))
 
-      call inithypre_grid
-      call inithypre_solver(psolver,solver_id,maxiter,tolerance,precond_id,n_pre,n_post,maxiter_precond)
-    endif
+        call inithypre_grid
+        call inithypre_solver(psolver,solver_id,maxiter,tolerance,precond_id,n_pre,n_post,maxiter_precond)
+    end select
+
 
     allocate(pup(2-ih:i1+ih,2-jh:j1+jh,kmax))
     allocate(pvp(2-ih:i1+ih,2-jh:j1+jh,kmax))
@@ -136,38 +128,27 @@ contains
   end subroutine initpois
 
   subroutine exitpois
-    use modfft2d, only : fft2dexit
     use modhypre, only : exithypre_grid, exithypre_solver
-    use modfftw, only : fftwexit
-    use modcufft, only : cufftexit
 
     implicit none
 
-    if (solver_id == 0) then
-      call fft2dexit(p,Fp,d,xyrt)
-    else if (solver_id == 100) then
-      ! FFTW based solver
-      call fftwexit(p,Fp,d,xyrt)
-    else if (solver_id == 200) then
-      call cufftexit(p, Fp, d, xyrt)
-      !$acc exit data delete(pup, pvp, pwp, a, b, c)
-      !$omp target exit data map(delete:pup,pvp,pwp,a,b,c)
-    else
+    select case (solver_id)
+      case (0, 100, 200) ! FFT-based solvers
+        call fft_solver_exit()
+        !$acc exit data delete(pup, pvp, pwp, a, b, c)
+      case default ! TODO: add explicit value for solver_id for HYPRE solver
       ! HYPRE based solver
-      !call fft2dexit(p,Fp,d,xyrt)
-      deallocate(p)
-      call exithypre_grid
-      call exithypre_solver(psolver)
-    endif
+        !call fft_solver_exit()
+        deallocate(p)
+        call exithypre_grid
+        call exithypre_solver(psolver)
+    end select
 
   end subroutine exitpois
 
   subroutine poisson
     use modmpi, only : myid
     use modhypre, only : solve_hypre, set_zero_guess
-    use modfftw, only : fftwf, fftwb
-    use modfft2d,  only : fft2df, fft2db
-    use modcufft, only : cufftf, cufftb
 
     implicit none
     !real wtime
@@ -177,49 +158,27 @@ contains
 
     call fillps
 
-    if (solver_id == 0) then
-      ! Forward FFT
-      call fft2df(p, Fp)
+    select case (solver_id)
+      case (0, 100, 200) ! FFT-based solvers
+        ! Already solved in fft_solve
+        call fft_solve(p)
+      case default ! TODO: add explicit value for solver_id for HYPRE solver
+        ! HYPRE based solver
+        call solve_hypre(psolver, p, converged)
+        if (.not. converged) then
+          if (myid == 0) then
+            write (*,*) 'Not converged'
+          endif
+          !call set_zero_guess()
+          !call solve_hypre(psolver, p, converged)
+          !call fillps
 
-      call solmpj
+          !call fft_solve(p)
 
-      ! Backward FFT
-      call fft2db(p, Fp)
-    else if (solver_id == 100) then
-      ! Forward FFT
-      call fftwf(p, Fp)
-
-      call solmpj
-
-      ! Backward FFT
-      call fftwb(p, Fp)
-    else if (solver_id == 200) then
-      call cufftf(p, Fp)
-
-      call solmpj
-
-      call cufftb(p, Fp)
-    else
-      call solve_hypre(psolver, p, converged)
-      if (.not. converged) then
-        if (myid == 0) then
-          write (*,*) 'Not converged'
+          ! Re-use our current solution as the next initial guess
+          !call set_initial_guess(p)
         endif
-        !call set_zero_guess()
-        !call solve_hypre(psolver, p, converged)
-        !call fillps
-        ! Forward FFT
-        !call fft2df(p, Fp)
-
-        !call solmpj
-
-        ! Backward FFT
-        !call fft2db(p, Fp)
-
-        ! Re-use our current solution as the next initial guess
-        !call set_initial_guess(p)
-      endif
-    endif
+    end select
 
     call tderive
 
@@ -407,148 +366,4 @@ contains
 
     return
   end subroutine tderive
-
-  subroutine solmpj
-! version: working version, barrou's removed,
-!          correct timing fft's
-!          AAPC with MPI-provided routines
-!          uses only 2 AAPC, using MPI-rovided routines,
-!          to pre-distribute the arrays s.t. complete
-!          2-D planes are present on each processor
-!          uses ALLTOALL instead of ALLTOALLV
-!          ONLY distribution in j-direction allowed
-
-! NOTE: input array p is supposed to have the ip1ray distribution,
-!       i.e. the entire range of the first index must be present on
-!       each processor
-
-!******************************************************************
-!********************  FAST POISSON SOLVER ************************
-!*****                                                        *****
-!***               P_xx + P_yy + P_zz  =f(x,y,z)                ***
-!****                                                         *****
-!******************************************************************
-!   FOURIER TRANSFORMS IN X AND Y DIRECTION   GIVE:
-!   a^2 P + b^2 P + P_zz =  F(x,y,z) = FFT_i [ FTT_j (f(x,y,z))]
-
-!   where a and b are the KNOWN eigenvalues, and P_zz is
-
-!   P_zz =[ P_{i,j,k+1} - 2 P_{i,j,k} +P_{i,j,k-1} ] / (dz * dz)
-
-!   a^2 P + b^2 P + P_zz =
-!   [P_{i,j,k+1}-(2+ a^2 + b^2) P_{i,j,k} + P_{i,j,k-1}]/(dz*dz)=F(x,y,z)
-
-!   The equation above results in a tridiagonal system in k which
-!   can be solved with Gaussian elemination
-
-    use modglobal, only : kmax,dzf,dzh
-    use modfields, only : rhobf, rhobh
-    implicit none
-
-    real(pois_r) :: z,bbk
-    integer :: i, j, k
-
-    call timer_tic('modpois/solmpj', 1)
-
-  ! Generate tridiagonal matrix
-
-    !$acc parallel loop default(present) async(1)
-    !$omp target teams loop defaultmap(present:aggregate)&
-    !$omp defaultmap(present:allocatable)
-    do k=1,kmax
-      ! SB fixed the coefficients
-      a(k)=rhobh(k)  /(dzf(k)*dzh(k  ))
-      c(k)=rhobh(k+1)/(dzf(k)*dzh(k+1))
-      b(k)=-(a(k)+c(k))
-    end do
-
-    !$acc serial default(present) async(1)
-    !$omp target defaultmap(present:allocatable)
-    b(1   )=b(1)+a(1)        ! -c(1)
-    a(1   )=0.
-    b(kmax)=b(kmax)+c(kmax)  ! -a(kmax)
-    c(kmax)=0.
-    !$acc end serial
-    !$omp end target
-
-    ! SOLVE TRIDIAGONAL SYSTEMS WITH GAUSSIAN ELEMINATION
-    ! a(i) x(i-1) + b(i) x(i) + c(i) x(i+1) = d(i)
-    !
-    ! a(i) => a(k) ~ rho/dz2
-    ! b(i) => b(k)+rhobf(k)*xyrtij ~ -2 rho/dz2 -rho/dx2 -rho/dy2
-    ! c(i) => c(k) ~ rho/dz2
-    ! x(i) => Pij(k)
-    ! d(i) => Pij(k) overwritten in-place
-
-    ! Upward sweep i=1
-    ! c'(1) = c(1) / b(1)
-    ! d'(1) = d(1) / b(1)
-
-    !$acc parallel loop collapse(2) default(present) private(z) async(1)
-    !$omp target teams loop private(z) collapse(2)&
-    !$omp defaultmap(present:aggregate) defaultmap(present:allocatable)
-    do j=qs,qe
-      do i=ps,pe
-        z        = 1./(b(1)+rhobf(1)*xyrt(i,j))
-        d(i,j,1) = c(1)*z
-        Fp(i,j,1) = Fp(i,j,1)*z
-      end do
-    end do
-
-    ! Upward sweep i=2..(n-1)
-    ! c'(i) = c(i) / [ b(i) - c'(i-1) a(i) ]
-    ! d'(i) = [ d(i) - d'(i-1) a(i) ] / [ b(i) - c'(i-1) a(i) ]
-    !$acc parallel loop collapse(2) default(present) private(bbk, z) async(1)
-    !$omp target teams loop private(bbk,z) collapse(2)&
-    !$omp defaultmap(present:aggregate) defaultmap(present:allocatable)
-    do  j=qs,qe
-      do  i=ps,pe
-        !$acc loop seq
-        do k=2,kmax-1
-          bbk      = b(k)+rhobf(k)*xyrt(i,j)
-          z        = 1./(bbk-a(k)*d(i,j,k-1))
-          d(i,j,k) = c(k)*z
-          Fp(i,j,k) = (Fp(i,j,k)-a(k)*Fp(i,j,k-1))*z
-        end do
-      end do
-    end do
-
-    ! Upward sweep i=n and backsubstitution i=n
-    ! x(n) = d'(n)
-
-    !$acc parallel loop collapse(2) default(present) private(bbk, z) async(1)
-    !$omp target teams loop private(bbk,z) collapse(2)&
-    !$omp defaultmap(present:aggregate) defaultmap(present:allocatable)
-    do j=qs,qe
-      do i=ps,pe
-        bbk = b(kmax) + rhobf(kmax)*xyrt(i,j)
-        z        = bbk-a(kmax)*d(i,j,kmax-1)
-        if(z/=0.) then
-          Fp(i,j,kmax) = (Fp(i,j,kmax)-a(kmax)*Fp(i,j,kmax-1))/z
-        else
-          Fp(i,j,kmax) =0.
-        end if
-      end do
-    end do
-
-    ! Backsubstitution i=n-1..1
-    ! x(i) = d'(i) - c'(i) x(i+1)
-
-    !$acc parallel loop collapse(2) default(present) async(1)
-    !$omp target teams loop collapse(2) defaultmap(present:aggregate)&
-    !$omp defaultmap(present:allocatable)
-    do j=qs,qe
-      do i=ps,pe
-        !$acc loop seq
-        do k=kmax-1,1,-1
-          Fp(i,j,k) = Fp(i,j,k)-d(i,j,k)*Fp(i,j,k+1)
-        end do
-      end do
-    end do
-
-    !$acc wait
-
-    call timer_toc('modpois/solmpj')
-  end subroutine solmpj
-
 end module modpois
