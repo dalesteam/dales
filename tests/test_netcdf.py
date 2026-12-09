@@ -2,9 +2,12 @@ import glob
 import os
 import shutil
 import subprocess
+from contextlib import ExitStack
+from time import perf_counter
 from pathlib import Path
 
 import f90nml
+import numpy as np
 import pytest
 import xarray as xr
 
@@ -13,25 +16,54 @@ DALES = os.environ["DALES"]
 CROSSHEIGHT = 2
 CROSSPLANE = 3
 CROSSORTHO = 4
+POINTS = ((7, 2), (2, 7), (7, 7), (2, 2))
+
+
+def report_timing(label, started):
+    print(f"[netcdf timing] {label}: {perf_counter() - started:.3f}s", flush=True)
+
+
 # general purpose function to open DALES output that was split into multiple files
 def open_dales_output(pattern):
+    started = perf_counter()
     files = sorted(glob.glob(pattern))
-    with xr.open_dataset(files[0]) as template:
+    with ExitStack() as stack:
+        sources = [stack.enter_context(xr.open_dataset(path)) for path in files]
+        template = sources[0]
+        # we want to set up coordinate classes and load the data for each dimension combination separately
         variables = list(template.data_vars)
-    datasets = []
+        dim_combos = set(template.data_vars[v].dims for v in variables)
+        dim_dic = {dims: list(var for var in variables if template.data_vars[var].dims == dims) for dims in dim_combos}
 
-    for var in variables:
-        with xr.open_mfdataset(
-            files,
-            combine="by_coords",
-            preprocess=lambda d, v=var: d[[v]],
-            data_vars="all",
-            coords="minimal",
-            join="exact",
-        ) as ds:
-            datasets.append(ds.load())
+        if len(files) == 1:
+            result = template.load()
+            report_timing(f"load {pattern} (1 file, {len(variables)} variables)", started)
+            return result
+        datasets = []
+        report_timing(f"starting to load files, {len(dim_combos)} dim combos)", started)
+        for varlist in dim_dic.values():
+            datasets.append(xr.combine_by_coords(
+                [source[varlist] for source in sources],
+                data_vars="all",
+                coords="minimal",
+                join="exact",
+                combine_attrs="override",
+            ))
 
-    return xr.merge(datasets, join="exact")
+        result = xr.merge(datasets, join="exact").load()
+    report_timing(f"load {pattern} ({len(files)} files, {len(variables)} variables)", started)
+    return result
+
+
+def open_colstat_output(pattern):
+    dataset = open_dales_output(pattern)
+    variables = {}
+    for name in dataset.data_vars:
+        variable = dataset[name]
+        coordinates = set(variable.encoding.get("coordinates", "").split())
+        variables[name] = variable.drop_vars([coord for coord in variable.coords
+                                              if coord not in coordinates and coord not in variable.dims])
+    return variables
 
 # try both serial and parallel runs
 @pytest.fixture(scope="session", params=[False, True], ids=["serial", "parallel"])
@@ -51,14 +83,20 @@ def process_grid(request):
 # fixture to run cross-section test case, cartesian product of al fixtures gives 32 runs
 @pytest.fixture(scope="session")
 def crosssection_run(tmp_path_factory, lparallel, lcrosssection_add_slice_coordinate, process_grid):
+    setup_started = perf_counter()
     nprocx, nprocy = process_grid
     tmp_case = tmp_path_factory.mktemp("crosssection")
+    started = perf_counter()
     shutil.copytree(Path("cases") / "lsm_ibm", tmp_case, dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("results*"))
+    report_timing("copy case", started)
+    started = perf_counter()
     shutil.copy(tmp_case / "lsm.inp_001.nc", tmp_case / "lsm.inp_001.nc.bak")
     with xr.open_dataset(tmp_case / "lsm.inp_001.nc.bak") as lsm_ds:
-        lsm_ds.isel(x=slice(0, 8), y=slice(0, 8)).load().to_netcdf(tmp_case / "lsm.inp_001.nc", mode="w")
+        lsm_ds.isel(x=slice(0, 8), y=slice(0, 8)).to_netcdf(tmp_case / "lsm.inp_001.nc", mode="w")
+    report_timing("prepare LSM input", started)
 
+    started = perf_counter()
     namopts = f90nml.read(tmp_case / "namoptions.001")
     namopts.patch({
         "DOMAIN": {
@@ -92,6 +130,21 @@ def crosssection_run(tmp_path_factory, lparallel, lcrosssection_add_slice_coordi
             "lfielddump": True,
             "dtav": 1,
         },
+        "NAMCOLSTAT": {
+            "lcolstat": True,
+            "dtav": 1,
+            "timeav": 1,
+            "npoints": len(POINTS),
+            "x_idx": [point[0] for point in POINTS],
+            "y_idx": [point[1] for point in POINTS],
+        },
+        "NAMVIRTUALMEASUREMENT": {
+            "lvirtualmeasurement": True,
+            "dtav": 1,
+            "npoints": len(POINTS),
+            "x_idx": [point[0] for point in POINTS],
+            "y_idx": [point[1] for point in POINTS],
+        },
         "NAMLSMCROSSSECTION": {
             "lcross": True,
             "lcrosssoil": True,
@@ -106,8 +159,10 @@ def crosssection_run(tmp_path_factory, lparallel, lcrosssection_add_slice_coordi
         "IBM": {"lapply_ibm": False},
     })
     namopts.write(tmp_case / "namoptions.001", force=True)
+    report_timing("prepare namelist", started)
 
     nprocs = nprocx * nprocy
+    started = perf_counter()
     result = subprocess.run(
         ["mpirun", "-oversubscribe", "-np", str(nprocs), DALES, "namoptions.001"],
         cwd=tmp_case,
@@ -115,6 +170,7 @@ def crosssection_run(tmp_path_factory, lparallel, lcrosssection_add_slice_coordi
         stderr=subprocess.STDOUT,
         universal_newlines=True,
     )
+    report_timing("DALES cold start", started)
 
     assert result.returncode == 0 and "TOTAL wall time" in result.stdout, result.stdout
     if lparallel and "Parallel I/O requested but not supported" in result.stdout:
@@ -125,6 +181,7 @@ def crosssection_run(tmp_path_factory, lparallel, lcrosssection_add_slice_coordi
     namopts["RUN"]["lwarmstart"] = True
     namopts.write(tmp_case / "namoptions.001", force=True)
 
+    started = perf_counter()
     result = subprocess.run(
         ["mpirun", "-oversubscribe", "-np", str(nprocs), DALES, "namoptions.001"],
         cwd=tmp_case,
@@ -132,8 +189,10 @@ def crosssection_run(tmp_path_factory, lparallel, lcrosssection_add_slice_coordi
         stderr=subprocess.STDOUT,
         universal_newlines=True,
     )
+    report_timing("DALES warm restart", started)
     assert result.returncode == 0 and "TOTAL wall time" in result.stdout, result.stdout
 
+    report_timing("crosssection_run total", setup_started)
     return tmp_case, lcrosssection_add_slice_coordinate
 
 
@@ -154,7 +213,74 @@ def lsm_outputs(crosssection_run):
     return {
         "xy": open_dales_output(str(tmp_case / "lsmcrossxy.*.nc")),
         "xz": open_dales_output(str(tmp_case / "lsmcrossxz.*.nc")),
+        "surface": open_dales_output(str(tmp_case / "surfcross*.nc")),
     }
+
+
+@pytest.fixture(scope="session")
+def point_outputs(crosssection_run):
+    tmp_case, _ = crosssection_run
+    return {
+        "colstat": open_colstat_output(str(tmp_case / "colstat*.nc")),
+        "virtualmeasurement": open_dales_output(str(tmp_case / "virtualmeasurement*.nc")),
+    }
+
+
+@pytest.mark.parametrize("name,var", [("colstat", "thl"), ("virtualmeasurement", "H")])
+def test_point_coordinates(crosssection_run, atmospheric_outputs, point_outputs, name, var):
+    tmp_case, _ = crosssection_run
+    output = point_outputs[name][var]
+    field = atmospheric_outputs["fielddump"]
+
+    assert output.sizes["index"] == len(POINTS)
+    np.testing.assert_array_equal(output.index, np.arange(1, len(POINTS) + 1))
+    assert output.index.attrs["units"] == "1"
+    assert output.index.attrs["long_name"]
+    for coord in ("xt", "yt"):
+        assert coord in output.coords
+        assert output[coord].dims == ("index",)
+        assert output[coord].attrs["units"] == "m"
+    expected = {(field.xt.values[x - 1], field.yt.values[y - 1]) for x, y in POINTS}
+    assert set(zip(output.xt.values, output.yt.values)) == expected
+
+    for path in sorted(tmp_case.glob(f"{name}*.nc")):
+        with xr.open_dataset(path, decode_coords=False) as raw:
+            assert {"xt", "yt"} <= set(raw[var].attrs["coordinates"].split())
+
+
+def test_colstat_matches_fielddump(point_outputs, atmospheric_outputs):
+    columns = point_outputs["colstat"]
+    field = atmospheric_outputs["fielddump"]
+    for var in ("u", "v", "w", "thl", "qt", "ql"):
+        coordinates = set(columns[var].encoding["coordinates"].split())
+        assert coordinates == set(field[var].coords)
+        xdim = ("xm" if "xm" in coordinates else "xt")
+        ydim = ("ym" if "ym" in coordinates else "yt")
+        expected_dims = tuple(dim for dim in field[var].dims if dim not in (xdim, ydim)) + ("index",)
+        assert columns[var].dims == expected_dims
+        xr.testing.assert_equal(columns[var].time, field[var].time)
+        for point in range(columns[var].sizes["index"]):
+            actual = columns[var].isel(index=point).drop_vars("index")
+            x = actual[xdim].item()
+            y = actual[ydim].item()
+            xi = np.flatnonzero(np.isclose(field[xdim].values, x, rtol=1e-6, atol=1e-5))
+            yi = np.flatnonzero(np.isclose(field[ydim].values, y, rtol=1e-6, atol=1e-5))
+            assert xi.size == yi.size == 1, (var, point, x, y)
+            expected = field[var].isel({xdim: int(xi[0]), ydim: int(yi[0])})
+            xr.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-6)
+
+
+def test_virtualmeasurement_matches_surface(point_outputs, lsm_outputs):
+    measurements = point_outputs["virtualmeasurement"]
+    surface = lsm_outputs["surface"]
+    xr.testing.assert_equal(measurements.time, surface.time)
+    for point in range(measurements.sizes["index"]):
+        x = measurements.xt.isel(index=point).item()
+        y = measurements.yt.isel(index=point).item()
+        for var in ("H", "LE", "G0", "Qnet", "ustar", "obuk", "ra", "rsveg", "rssoil", "cliq", "f1", "f2_b"):
+            actual = measurements[var].isel(index=point).reset_coords(drop=True)
+            expected = surface[var].sel(xt=x, yt=y).reset_coords(drop=True)
+            xr.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-6)
 
 
 def test_crosssection_dimensions(crosssection_run, atmospheric_outputs):
@@ -276,6 +402,20 @@ def test_slice_matches_fielddump(atmospheric_outputs):
     for var in ("v", "w", "thl", "qt", "ql"):
         assert_crosssection_slice(crossyz, fielddump, var, yz_xt_index)
 
+
+def test_lsm_surface_crosssection(lsm_outputs):
+    surface = lsm_outputs["surface"]
+    soil = lsm_outputs["xy"]
+    variables = ("H", "LE", "G0", "tskin", "obuk", "ustar", "cliq", "wl",
+                 "ra", "rssoil", "rsveg", "f1", "f2_b", "Qnet")
+
+    assert surface.sizes["time"] >= 2
+    assert surface.sizes["xt"] == surface.sizes["yt"] == 8
+    for coord in ("time", "xt", "yt"):
+        xr.testing.assert_equal(surface[coord], soil[coord])
+    for var in variables:
+        assert surface[var].dims == ("time", "yt", "xt")
+        assert np.isfinite(surface[var]).all().item(), var
 
 def test_lsm_crosssection_dimensions(crosssection_run, lsm_outputs):
     _, add_slice_coordinate = crosssection_run
