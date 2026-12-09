@@ -64,7 +64,7 @@ module modlsmcrosssection
   logical :: lenable_gradients = .true.
   logical :: lenable_temp_more = .true.
   logical :: lsubgrid_output = .true.
-  logical :: ltile_output = .true.
+  logical :: ltile_output = .false.
   logical :: ltile_h = .true., ltile_le = .true., ltile_g = .true.
   logical :: ltile_wthl = .true., ltile_wqt = .true., ltile_tskin = .true.
   logical :: ltile_thlskin = .true., ltile_qtskin = .true., ltile_db = .true.
