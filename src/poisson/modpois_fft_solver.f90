@@ -21,7 +21,6 @@ module modpois_fft_solver
   class(fft2d_t), allocatable :: fft
 
   real(pois_r), allocatable, target :: p_flat(:)
-  real(pois_r), allocatable, target :: work(:)
 
   ! Helper pointers
   real(pois_r), pointer :: Fp(:,:,:) !< Pointer to the pressure field in Fourier space.
@@ -206,7 +205,7 @@ contains
     end block
 
     !$acc enter data copyin(xyrt, d, a, b, c)
-    !$omp target enter data map(to: p_flat, work, xyrt, d, a, b, c)
+    !$omp target enter data map(to: p_flat, xyrt, d, a, b, c)
 
   end subroutine fft_solver_init
 
@@ -239,7 +238,7 @@ contains
 
   subroutine fft_solver_exit()
 
-    deallocate(p_flat, work)
+    deallocate(p_flat)
 
   end subroutine fft_solver_exit
 
