@@ -45,13 +45,14 @@ module modstat_nc
 #endif
 
     logical :: lnetcdf = .true.
-    logical :: lsync   = .false.     ! Sync NetCDF file after each writestat_*_nc
-    logical :: lclassic = .false.    ! Create netCDF in CLASSIC format (less RAM usage, compression not supported)
-    logical :: lparallel = .false.    !< Enable parallel I/O when supported by the library and when running with MPI.
-    integer :: deflate = 2           ! Deflate level for netCDF files (only for NETCDF4 format)
-    logical :: lxychunk_tot = .false.  !< Use total domain size for xy chunking (default: left to NetCDF library)
-    logical :: lxychunk_mpi = .false.  !< Use MPI subdomain size for xy chunking (default: left to NetCDF library)
-    logical :: lcrosssection_add_slice_coordinate = .true.
+    logical :: lsync   = .false.       !< Sync NetCDF file after each writestat_*_nc
+    logical :: lclassic = .false.      !< Create netCDF in CLASSIC format (less RAM usage, compression not supported)
+    logical :: lparallel = .false.     !< Enable parallel I/O when supported by the library and when running with MPI.
+    logical :: l_file_nofill = .true.  !< Disable fill values in NetCDF files to save disk space and I/O time. (default: true, set nf90_nofill)
+    integer :: deflate = 2             !< Deflate level for netCDF files (only for NETCDF4 format)
+    logical :: lxychunk_tot = .false.  !< Use total domain size for xy chunking (default: false, left to NetCDF library)
+    logical :: lxychunk_mpi = .false.  !< Use MPI subdomain size for xy chunking (default: false, left to NetCDF library)
+    logical :: lcrosssection_add_slice_coordinate = .true.  !< Add slice coordinate to cross-sections
 
     integer, save :: timeID=0, ztID=0, zmID=0, xtID=0, xmID=0, ytID=0, ymID=0,ztsID=0, zqID=0, indexID=0
     real(kind=4) :: nc_fillvalue = -999.
@@ -198,7 +199,7 @@ contains
     integer             :: ierr
 
     namelist/NAMNETCDFSTATS/ &
-    lnetcdf, lsync, lclassic, lparallel, deflate, lxychunk_tot, lxychunk_mpi, lcrosssection_add_slice_coordinate
+    lnetcdf, lsync, lclassic, lparallel, deflate, l_file_nofill, lxychunk_tot, lxychunk_mpi, lcrosssection_add_slice_coordinate
 
     if(myid==0)then
       open(ifnamopt,file=fname_options,status='old',iostat=ierr)
@@ -208,13 +209,14 @@ contains
       close(ifnamopt)
     end if
 
-    call D_MPI_BCAST(lnetcdf    ,1, 0,comm3d,mpierr)
-    call D_MPI_BCAST(lsync      ,1, 0,comm3d,mpierr)
-    call D_MPI_BCAST(lclassic   ,1, 0,comm3d,mpierr)
-    call D_MPI_BCAST(lparallel  ,1, 0,comm3d,mpierr)
-    call D_MPI_BCAST(deflate    ,1, 0,comm3d,mpierr)
-    call D_MPI_BCAST(lxychunk_tot,1, 0,comm3d,mpierr)
-    call D_MPI_BCAST(lxychunk_mpi,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(lnetcdf      ,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(lsync        ,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(lclassic     ,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(lparallel    ,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(deflate      ,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(l_file_nofill,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(lxychunk_tot, 1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(lxychunk_mpi, 1, 0,comm3d,mpierr)
     call D_MPI_BCAST(lcrosssection_add_slice_coordinate,1, 0,comm3d,mpierr)
 
     if (lxychunk_mpi .and. lxychunk_tot) then
@@ -273,7 +275,9 @@ contains
           call nchandle_error(nf90_create(fname,NF90_NETCDF4,ncid))
         end if
       end if
-      call nchandle_error(nf90_set_fill(ncid, NF90_NOFILL, old_fill_mode))
+      if (l_file_nofill) then
+        call nchandle_error(nf90_set_fill(ncid, NF90_NOFILL, old_fill_mode))
+      end if
 
       call nchandle_error(ncid,nf90_put_att(ncid,NF90_GLOBAL,'title',fname))
       call nchandle_error(ncid,nf90_put_att(ncid,NF90_GLOBAL,'history','Created on '//trim(date)//' at '//trim(time)))
@@ -290,20 +294,20 @@ contains
           call nchandle_error(ncid,nf90_put_att(ncID,VarID,'units','1'))
           if (present(n1)) then
             if (n1 > 0) then
-              call nchandle_error(ncid,nf90_def_var(ncID,'xt',NF90_FLOAT,xtID,VarID))
+              call nchandle_error(ncid,nf90_def_var(ncID,'xt',NF90_FLOAT,indexID,VarID))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'long_name','West-East displacement of cell centers'))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'units','m'))
-              call nchandle_error(ncid,nf90_def_var(ncID,'xm',NF90_FLOAT,xmID,VarID))
+              call nchandle_error(ncid,nf90_def_var(ncID,'xm',NF90_FLOAT,indexID,VarID))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'long_name','West-East displacement of cell edges'))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'units','m'))
             end if
           end if
           if (present(n2)) then
             if (n2 > 0) then
-              call nchandle_error(ncid,nf90_def_var(ncID,'yt',NF90_FLOAT,ytID,VarID))
+              call nchandle_error(ncid,nf90_def_var(ncID,'yt',NF90_FLOAT,indexID,VarID))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'long_name','South-North displacement of cell centers'))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'units','m'))
-              call nchandle_error(ncid,nf90_def_var(ncID,'ym',NF90_FLOAT,ymID,VarID))
+              call nchandle_error(ncid,nf90_def_var(ncID,'ym',NF90_FLOAT,indexID,VarID))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'long_name','South-North displacement of cell edges'))
               call nchandle_error(ncid,nf90_put_att(ncID,VarID,'units','m'))
             end if
@@ -373,7 +377,9 @@ contains
        else
          call nchandle_error(nf90_open (trim(fname), NF90_WRITE, ncid))
        end if
-       call nchandle_error(nf90_set_fill(ncid, NF90_NOFILL, old_fill_mode))
+       if (l_file_nofill) then
+         call nchandle_error(nf90_set_fill(ncid, NF90_NOFILL, old_fill_mode))
+       end if
        call nchandle_error(ncid,nf90_inquire(ncid, unlimitedDimId = RecordDimID))
        call nchandle_error(ncid,nf90_inquire_dimension(ncid, RecordDimID, len=nrec))
        if (nrec>0) then
@@ -458,7 +464,6 @@ contains
     custom_chunking = (lxychunk_tot .or. lxychunk_mpi) .and. use_parallel
 
     ! These calls are allowed to fail - not all files have all dimensions
-    ! We also define collective access for the coordinate variables if using parallel netcdf, decreasing chances of hanging processes
     iret = nf90_inq_dimid(ncid,'time',timeId)
     iret = nf90_inq_dimid(ncid,'xt',xtId)
     iret = nf90_inq_dimid(ncid,'xm',xmId)
