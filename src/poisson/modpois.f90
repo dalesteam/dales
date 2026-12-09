@@ -92,8 +92,6 @@ contains
 
     character(len=*), parameter :: routine = modname//'/initpois'
 
-    call fft_solver_init(solver_id, lperiodic, p)
-
     select case (solver_id)
       case (0, 100, 200) ! FFT-based solvers
         call fft_solver_init(solver_id, lperiodic, p)
