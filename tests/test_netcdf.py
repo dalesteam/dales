@@ -199,6 +199,8 @@ def crosssection_run(
                 "lradfield": True,
                 "dtav": 1,
             },
+            "NAMDEPOSITION": {"ldrydep": True},
+            "NAMDEPCROSSSECTION": {"ldepcrosssection": True, "dtav": 1},
             "NAMNETCDFSTATS": {
                 "lcrosssection_add_slice_coordinate": lcrosssection_add_slice_coordinate,
                 "lparallel": lparallel,
@@ -207,6 +209,15 @@ def crosssection_run(
         }
     )
     namopts.write(tmp_case / "namoptions.001", force=True)
+    xr.Dataset(
+        {
+            "no2": (
+                "z",
+                np.full(namopts["DOMAIN"]["kmax"], 40.0),
+                {"long_name": "no2", "unit": "ppb", "molar_mass": 48.0, "ldep": 1},
+            )
+        }
+    ).to_netcdf(tmp_case / "tracers.001.nc")
     report_timing("prepare namelist", started)
 
     nprocs = nprocx * nprocy
@@ -265,13 +276,18 @@ def lsm_outputs(crosssection_run):
     }
 
 
-@pytest.fixture(scope="session")
-def radfield_outputs(crosssection_run):
+def test_depcrosssection(crosssection_run, lsm_outputs):
     tmp_case, _ = crosssection_run
-    return {
-        "radfield": open_dales_output(str(tmp_case / "radfield.*.nc")),
-        "profiles": open_dales_output(str(tmp_case / "profiles.*.nc")),
-    }
+    deposition = open_dales_output(str(tmp_case / "depcross*.nc"))
+    surface = lsm_outputs["surface"]
+    flux = deposition["drydep_no2"]
+
+    assert flux.dims == ("time", "yt", "xt")
+    assert flux.attrs["units"] == "kg / (m2 * s)"
+    for coord in ("time", "xt", "yt"):
+        xr.testing.assert_equal(deposition[coord], surface[coord])
+    assert np.isfinite(flux).all().item()
+    assert (flux > 0).any().item()
 
 
 @pytest.fixture(scope="session")
@@ -506,10 +522,10 @@ def test_crosssection_coordinates(crosssection_run, atmospheric_outputs):
         assert crossyz["xm"].item() == fielddump["xm"].isel(xm=CROSSORTHO - 1).item()
 
 
-def test_radfield_outputs(crosssection_run, radfield_outputs):
-    _, add_slice_coordinate = crosssection_run
-    radfield = radfield_outputs["radfield"]
-    profiles = radfield_outputs["profiles"]
+def test_radfield_outputs(crosssection_run):
+    tmp_case, add_slice_coordinate = crosssection_run
+    radfield = open_dales_output(str(tmp_case / "radfield.*.nc"))
+    profiles = open_dales_output(str(tmp_case / "profiles.*.nc"))
     assert "hfls" in radfield.variables
     assert "hfss" in radfield.variables
     assert "rlds" in radfield.variables
