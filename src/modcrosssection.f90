@@ -75,9 +75,10 @@ contains
 !> Initializing Crosssection. Read out the namelist, initializing the variables
   subroutine initcrosssection
     use modmpi,   only :myid,mpierr,comm3d,cmyid,cmyidx,cmyidy,myidx,myidy,D_MPI_BCAST
-    use modglobal,only :imax,jmax,itot,jtot,ifnamopt,fname_options,dtmax,dtav_glob,ladaptive,j1,kmax,i1,dt_lim,cexpnr,&
-                        tres,btime,checknamelisterror,output_prefix
+   use modglobal,only :imax,jmax,itot,jtot,ifnamopt,fname_options,dtmax,dtav_glob,ladaptive,j1,kmax,i1,cexpnr,&
+                  tres,checknamelisterror,output_prefix
     use modstat_nc,only : lnetcdf,open_nc, define_nc,ncinfo,nctiminfo,writestat_dims_nc
+   use tstep, only: calc_next_time_from_interval, limit_dt_to_time
     use fortran_support, only: nnml_output
 
    implicit none
@@ -151,9 +152,9 @@ contains
     ! belong to this processor
 
     idtav = int(dtav / tres, kind=kind(idtav))
-    tnext   = idtav+btime
+    tnext = calc_next_time_from_interval(idtav)
     if(.not.(lcross)) return
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext])
 
     if (lnetcdf) then
        if (lxz) then
@@ -252,8 +253,9 @@ contains
   end subroutine initcrosssection
 !>Run crosssection. Mainly timekeeping
   subroutine crosssection
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step
     use modstat_nc, only : writestat_nc
+    use tstep, only: calc_next_time_from_interval, limit_dt_to_time, is_time_due
 #if defined(DALES_GPU)
     use modgpu, only: update_host
 #endif
@@ -262,15 +264,15 @@ contains
 
     if (.not. lcross) return
     if (rk3step/=3) return
-    if(timee<tnext) then
-      dt_lim = min(dt_lim,tnext-timee)
+    if(.not. is_time_due(tnext)) then
+      call limit_dt_to_time([tnext])
       return
     end if
 #if defined(DALES_GPU)
     call update_host
 #endif
-    tnext = tnext+idtav
-    dt_lim = minval((/dt_lim,tnext-timee/))
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
 
     if (lxz) call wrtvert
     if (lxy) call wrthorz

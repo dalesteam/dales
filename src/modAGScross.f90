@@ -30,6 +30,7 @@ module modAGScross
 
 
   use modglobal, only : longint,kmax
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modlogging, only: finish
 
 implicit none
@@ -56,7 +57,7 @@ contains
 !> Initializing AGScross. Read out the namelist, initializing the variables
   subroutine initAGScross
     use modmpi,   only :myid,mpierr,comm3d,cmyid, D_MPI_BCAST
-    use modglobal,only :imax,jmax,ifnamopt,fname_options,dtmax, dtav_glob,ladaptive,dt_lim,cexpnr,tres,btime,checknamelisterror,&
+    use modglobal,only :imax,jmax,ifnamopt,fname_options,dtmax, dtav_glob,ladaptive,cexpnr,tres,checknamelisterror,&
                         output_prefix
     use modstat_nc,only : open_nc, define_nc,ncinfo,writestat_dims_nc,nctiminfo
     use modsurfdata, only : lrsAgs, ksoilmax,lsplitleaf
@@ -85,9 +86,9 @@ contains
     call D_MPI_BCAST(lAGScross,1 ,0,comm3d,mpierr)
 
     idtav = int(dtav / tres, kind=kind(idtav))
-    tnext   = idtav+btime
+    tnext = calc_next_time_from_interval(idtav)
     if(.not.(lAGScross)) return
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext])
     if (.not. ladaptive .and. abs(dtav/dtmax-nint(dtav/dtmax))>1e-4) then
       call finish(routine, 'AGScross: dtav should be a integer multiple of dtmax')
     end if
@@ -160,19 +161,19 @@ contains
   end subroutine initAGScross
 !>Run AGScross. Mainly timekeeping
   subroutine AGScross
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step
     use modstat_nc, only : writestat_nc
     implicit none
 
 
     if (.not. lAGScross) return
     if (rk3step/=3) return
-    if(timee<tnext) then
-      dt_lim = min(dt_lim,tnext-timee)
+    if(.not. is_time_due(tnext)) then
+      call limit_dt_to_time([tnext])
       return
     end if
-    tnext = tnext+idtav
-    dt_lim = minval((/dt_lim,tnext-timee/))
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
 
     call AGShorz
 

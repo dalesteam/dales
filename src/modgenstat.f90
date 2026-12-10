@@ -35,6 +35,8 @@
 
 module modgenstat
 
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
+
     !-----------------------------------------------------------------|
     !                                                                 |
     !*** *stattend*  calculates generic slabaveraged statistics       |
@@ -190,7 +192,7 @@ contains
   subroutine initgenstat
     use modmpi, only : myid,mpierr, comm3d, D_MPI_BCAST
     use modglobal, only : i1, ih, j1, jh, kmax, k1, nsv, ifnamopt, fname_options, ifoutput, &
-                          cexpnr, dtav_glob, timeav_glob, dt_lim, btime, tres, &
+                          cexpnr, dtav_glob, timeav_glob, tres, &
                           lwarmstart, checknamelisterror
     use modstat_nc, only : lnetcdf, open_nc, ncinfo, define_nc, nctiminfo, writestat_dims_nc
     use modsurfdata, only : isurf, ksoilmax
@@ -224,14 +226,14 @@ contains
     idtav = int(dtav/tres,kind=longint)
     itimeav = int(timeav/tres,kind=longint)
 
-    tnext      = idtav   +btime
-    tnextwrite = itimeav +btime
+    tnext      = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
     nsamples = int(itimeav/idtav)
     if(.not.(lstat)) return
 
     call timer_tic('modgenstat/initgenstat', 0)
 
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext])
 
     if (abs(timeav/dtav-nsamples)>1e-4) then
       call finish(routine, 'timeav must be a integer multiple of dtav')
@@ -517,27 +519,27 @@ contains
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
   subroutine genstat
 
-    use modglobal, only : rk3step, timee, dt_lim
+    use modglobal, only : rk3step
     implicit none
     if (.not. lstat) return
     if (rk3step/=3) return
 
-    if(timee<tnext .and. timee<tnextwrite) then
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    if(.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
 
     call timer_tic('modgenstat/genstat', 0)
 
-    if (timee>=tnext) then
-      tnext = tnext+idtav
+    if (is_time_due(tnext)) then
+      tnext = calc_next_time_from_interval(idtav)
       call do_genstat
     end if
-    if (timee>=tnextwrite) then
-      tnextwrite = tnextwrite+itimeav
+    if (is_time_due(tnextwrite)) then
+      tnextwrite = calc_next_time_from_interval(itimeav)
       call writestat
     end if
-    dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    call limit_dt_to_time([tnext, tnextwrite])
 
     call timer_toc('modgenstat/genstat')
 

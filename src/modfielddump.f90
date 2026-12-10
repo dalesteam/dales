@@ -28,6 +28,7 @@
 module modfielddump
   use modprecision, only: field_r
   use modglobal, only : longint, nsv
+  use tstep, only: calc_next_time_from_interval, limit_dt_to_time, is_time_due
   use modlogging, only: finish
 
 implicit none
@@ -79,7 +80,7 @@ contains
 !> Initializing fielddump. Read out the namelist, initializing the variables
   subroutine initfielddump
     use modmpi,   only :myid,comm3d,myidx,myidy,D_MPI_BCAST
-    use modglobal,only :imax,jmax,kmax,cexpnr,ifnamopt,fname_options,dtmax,dtav_glob,kmax, ladaptive,dt_lim,btime,tres,&
+    use modglobal,only :imax,jmax,kmax,cexpnr,ifnamopt,fname_options,dtmax,dtav_glob,kmax, ladaptive,tres,&
          checknamelisterror, output_prefix
     use modstat_nc,only : lnetcdf,open_nc, define_nc,ncinfo,nctiminfo,writestat_dims_nc
     use modtracers, only : tracer_prop, get_tracer_index
@@ -157,9 +158,9 @@ contains
     itmin = int(tmin / tres, kind=kind(itmin))
     itmax = int(tmax / tres, kind=kind(itmax))
 
-    tnext      = idtav   +btime
+    tnext = calc_next_time_from_interval(idtav)
     if(.not.(lfielddump)) return
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext])
 
     if (.not. ladaptive .and. abs(dtav/dtmax-nint(dtav/dtmax))>1e-4) then
       call finish(routine, 'dtav should be a integer multiple of dtmax')
@@ -307,7 +308,7 @@ contains
     use modsubgriddata, only: ekh,ekm
     use modsurfdata,only : thls,qts,thvs
     use modglobal, only : imax,i1,ih,jmax,j1,jh,k1,rk3step,dzf, &
-                          timee,dt_lim,cexpnr,ifoutput,rtimee,cp,tdn,tup
+                          timee,cexpnr,ifoutput,rtimee,cp,tdn,tup
     use modmpi,    only : myid,cmyidx, cmyidy
     use modstat_nc, only : lnetcdf, writestat_nc
     use modsimpleice_data, only: tuprsg, tdnrsg
@@ -327,13 +328,13 @@ contains
     if (.not. lfielddump) return
     if (rk3step/=3) return
 
-    if(timee<tnext) then
-      dt_lim = min(dt_lim,tnext-timee)
+    if(.not. is_time_due(tnext)) then
+      call limit_dt_to_time([tnext])
       return
     end if
 
-    tnext = tnext+idtav
-    dt_lim = minval((/dt_lim,tnext-timee/))
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
 
     ! Only write fields if time is in the range (tmin, tmax)
     if (timee < itmin .or. timee > itmax) return

@@ -43,6 +43,7 @@ module modprojection
     !    projectplane  LOCATION OF THE YZ-PLANE ON EVERY PROCESSOR      |
     !-----------------------------------------------------------------|
   use modglobal, only : longint
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
 
 implicit none
 private
@@ -66,7 +67,7 @@ contains
 
   subroutine initprojection
     use modmpi,   only :myid,my_real,mpierr,comm3d,mpi_logical,mpi_integer,cmyid
-    use modglobal,only :imax,jmax,ifnamopt,fname_options,dtmax,dtav_glob,ladaptive,kmax,dt_lim,tres,btime,cexpnr,zf,checknamelisterror
+    use modglobal,only :imax,jmax,ifnamopt,fname_options,dtmax,dtav_glob,ladaptive,kmax,tres,cexpnr,zf,checknamelisterror
     use modstat_nc, only : open_nc,define_nc,ncinfo, writestat_dims_nc,lnetcdf,nctiminfo
     use fortran_support, only: nnml_output
     implicit none
@@ -93,9 +94,9 @@ contains
     call MPI_BCAST(ksplit,1,MPI_INTEGER,0,comm3d,mpierr)
     idtav = dtav/tres
 
-    tnext      = idtav   +btime
+    tnext = calc_next_time_from_interval(idtav)
     if(.not.(lproject)) return
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext])
 
     if(ksplit>kmax) then
       stop 'projection: projection out of range'
@@ -125,18 +126,18 @@ contains
   end subroutine initprojection
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
   subroutine projection
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step
     implicit none
 
 
     if (.not. lproject) return
     if (rk3step/=3) return
-    if(timee<tnext) then
-      dt_lim = min(dt_lim,tnext-timee)
+    if(.not. is_time_due(tnext)) then
+      call limit_dt_to_time([tnext])
       return
     end if
-    tnext = tnext+idtav
-    dt_lim = minval((/dt_lim,tnext-timee/))
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
      call wrthorz
 
 

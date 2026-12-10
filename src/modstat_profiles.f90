@@ -1,7 +1,8 @@
 module modstat_profiles
 
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modglobal,      only: kmax, fname_options, ifnamopt, checknamelisterror, &
-                            i1, j1, k1, kmax, ijtot, btime, ih, dt_lim, timee, &
+                            i1, j1, k1, kmax, ijtot, ih, &
                             tres, rtimee, imax, cexpnr, dtav_glob, timeav_glob, &
                             rk3step
   use modmpi,         only: d_mpi_bcast, comm3d, mpierr, print_info_stderr, &
@@ -152,8 +153,8 @@ contains
     idtav = int(dtav / tres, kind=longint)
     itimeav = int(timeav / tres, kind=longint)
 
-    tnext = idtav + btime
-    tnextwrite = itimeav + btime
+    tnext = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
     nsamples = int(itimeav / idtav)
 
     do_stats = .false.
@@ -217,20 +218,21 @@ contains
     if (.not. lstat) return
     if (rk3step /= 3) return
 
-    if (timee < tnext .and. timee < tnextwrite) then
-      dt_lim = minval([dt_lim, tnext - timee, tnextwrite - timee])
+    if (.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
 
-    if (timee >= tnext) then
+    if (is_time_due(tnext)) then
       do_stats = .true.
-      tnext = tnext + idtav
+      tnext = calc_next_time_from_interval(idtav)
     end if
 
-    if (timee >= tnextwrite) then
+    if (is_time_due(tnextwrite)) then
       write_stats = .true.
-      tnextwrite = tnextwrite + itimeav
+      tnextwrite = calc_next_time_from_interval(itimeav)
     end if
+    call limit_dt_to_time([tnext, tnextwrite])
 
   end subroutine sample_profiles
 

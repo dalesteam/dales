@@ -32,6 +32,8 @@
 
 
 module modtimestat
+
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modtimer
   use modprecision, only : longint, field_r
   use modlogging, only: finish
@@ -76,7 +78,7 @@ contains
   subroutine inittimestat
     use modmpi,    only : myid,comm3d,mpierr,D_MPI_BCAST
     use modglobal, only : ifnamopt, fname_options,cexpnr,dtmax,ifoutput,dtav_glob,tres,&
-                          ladaptive,k1,kmax,rd,rv,dt_lim,btime,i1,j1,lwarmstart,checknamelisterror, &
+                          ladaptive,k1,kmax,rd,rv,i1,j1,lwarmstart,checknamelisterror, &
                           ih ,jh
     use modfields, only : thlprof,qtprof,svprof
     use modsurfdata, only : isurf
@@ -112,7 +114,7 @@ contains
     call D_MPI_BCAST(blh_nsamp  ,1,0,comm3d,mpierr)
     idtav = int(dtav / tres, kind=kind(idtav))
 
-    tnext = idtav+btime
+    tnext = calc_next_time_from_interval(idtav)
 
     nvar = 24
     ivar_rad = 25
@@ -135,7 +137,7 @@ contains
 
     call timer_tic('modtimestat/inittimestat', 0)
 
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext])
 
     if (.not. ladaptive .and. abs(dtav/dtmax-nint(dtav/dtmax))>1e-4) then
       call finish(routine, 'TIMESTAT: dtav should be a integer multiple of dtmax')
@@ -306,7 +308,7 @@ contains
   subroutine timestat
 
     use modglobal,  only : i1,j1, k1,kmax,zf,dzf,cu,cv,rv,rd,eps1, &
-                          ijtot,timee,rtimee,dt_lim,rk3step,cexpnr,ifoutput
+                          ijtot,rtimee,rk3step,cexpnr,ifoutput
     use modmicrodata, only : imicro, imicro_sice, imicro_sice2, imicro_bulk, imicro_bulk3, precep
     use modfields,  only : e120,qt0,ql0,u0av,v0av,rhobf,rhof,u0,v0,w0,sv0
     use modsurfdata,only : wtsurf, wqsurf, isurf,ustar,thlflux,qtflux,z0,oblav,qts,thls,&
@@ -375,15 +377,15 @@ contains
 
     if (.not.(ltimestat)) return
     if (rk3step/=3) return
-    if(timee<tnext) then
-      dt_lim = min(dt_lim,tnext-timee)
+    if(.not. is_time_due(tnext)) then
+      call limit_dt_to_time([tnext])
       return
     end if
 
     call timer_tic('modtimestat/timestat', 0)
 
-    tnext = tnext+idtav
-    dt_lim = minval((/dt_lim,tnext-timee/))
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
 
     !      -----------------------------------------------------------
   !     1     EVALUATION OF CLOUD COVER, CLOUD BASE, ETC.

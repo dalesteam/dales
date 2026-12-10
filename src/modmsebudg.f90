@@ -9,6 +9,7 @@
 !! \author Fredrik Jansson
 
 module modmsebudg
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modglobal, only : longint, output_prefix
   use modprecision, only : longint, field_r
   use modlogging, only: finish
@@ -39,7 +40,7 @@ contains
 
   subroutine initmsebudg
     use modmpi,   only :myid,comm3d,myidx,myidy,d_mpi_bcast
-    use modglobal,only :i1,ih,j1,jh,k1,imax,jmax,cexpnr,ifnamopt,fname_options,dtmax,dtav_glob,ladaptive,dt_lim,btime,tres
+    use modglobal,only :i1,ih,j1,jh,k1,imax,jmax,cexpnr,ifnamopt,fname_options,dtmax,dtav_glob,ladaptive,tres
     use modstat_nc,only : lnetcdf,open_nc, define_nc,ncinfo,writestat_dims_nc
     use fortran_support, only: nnml_output
     implicit none
@@ -66,7 +67,7 @@ contains
     call D_MPI_BCAST(dtav      ,1, 0, comm3d,ierr)
     call D_MPI_BCAST(lmsebudg  ,1, 0, comm3d,ierr)
     idtav = int(dtav/tres, kind=kind(idtav))
-    tnext      = idtav   +btime
+    tnext = calc_next_time_from_interval(idtav)
 
     if(.not.(lmsebudg)) return
 
@@ -74,7 +75,7 @@ contains
     call finish(routine, "msebudg not supported on GPU")
 #endif
 
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext])
 
     if (.not. ladaptive .and. abs(dtav/dtmax-nint(dtav/dtmax))>1e-4) then
       call finish(routine, 'dtav should be an integer multiple of dtmax')
@@ -169,7 +170,7 @@ contains
 ! Step 1 of MSE budget. Called before tstep_integrate.
     subroutine msebudg1
       use modglobal, only : ih,i1,jh,j1,k1,dzf,iadv_thl, &
-                            rk3step,timee,cp,grav,rlv,zf
+                            rk3step,cp,grav,rlv,zf
       use modfields, only : rhobf,tmp0,qt0,ql0,u0,v0,w0
       use modmpi,    only : excjs
 
@@ -181,7 +182,7 @@ contains
                                     w0_save(:,:,:)       !container for w
 
        if (.not. lmsebudg) return
-       if(timee<tnext) return
+       if(.not. is_time_due(tnext)) return
 
        if (rk3step==1) then
           ! start of first substep.
@@ -258,7 +259,7 @@ contains
 ! Step 2 of MSE budget. Called after tstep_integrate.
      subroutine msebudg2
        use modglobal, only : i1,j1,k1,imax,jmax,rdt,dzf,&
-                             rk3step,timee,rtimee,dt_lim,cp,grav,rlv,zf
+                             rk3step,rtimee,cp,grav,rlv,zf
        use modfields, only : rhobf,tmp0,qt0,ql0
        use modstat_nc, only : lnetcdf, writestat_nc
        implicit none
@@ -269,13 +270,13 @@ contains
        if (.not. lmsebudg) return
        if (rk3step/=3) return
 
-       if(timee<tnext) then
-          dt_lim = min(dt_lim,tnext-timee)
+       if(.not. is_time_due(tnext)) then
+          call limit_dt_to_time([tnext])
           return
        end if
 
-       tnext = tnext+idtav
-       dt_lim = min(dt_lim, tnext-timee)
+       tnext = calc_next_time_from_interval(idtav)
+       call limit_dt_to_time([tnext])
 
        do k=1,k1
           mse0(:,:,k)  = cp * tmp0(:,:,k) + grav * zf(k) + rlv * (qt0(:,:,k) - ql0(:,:,k))

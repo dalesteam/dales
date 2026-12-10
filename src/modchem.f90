@@ -121,6 +121,7 @@ module modchem
 
   use modprecision, only : longint, field_r
   use modtracers, only : tracer_prop
+  use tstep, only: calc_next_time_from_interval, is_time_due
   use modlogging, only: finish
 
 implicit none
@@ -296,7 +297,7 @@ SUBROUTINE initchem
 #endif
 
   itimeav = int(timeav_glob/tres, kind=kind(itimeav))
-  tnextwrite = itimeav+btime
+  tnextwrite = calc_next_time_from_interval(itimeav)
   switch = .false.
 
   nchsp_tmp = 0
@@ -1069,8 +1070,8 @@ implicit none
   !!!! in twostep2 we use them as y(:,:,:,1:nchsp)
   !!!! they may be starting at XX but we access them with index 1 to nchsp
   call twostep2(svm(:,:,:,firstchem:lastchem))
-  if (timee >= tnextwrite ) then
-    tnextwrite = tnextwrite + itimeav
+  if (is_time_due(tnextwrite)) then
+    tnextwrite = calc_next_time_from_interval(itimeav)
   endif
 end subroutine twostep
 
@@ -1305,7 +1306,7 @@ implicit none
 
 
   if (lsegr .EQV. .true.) then
-    if(timee>=tnextwrite) then
+    if(is_time_due(tnextwrite)) then
       we_temp = we
       zi_temp = ziold
       call calcblheight
@@ -1570,11 +1571,11 @@ implicit none
           write(ifoutput,'(//)')
         close(ifoutput)
       endif !(myid == 0)
-    endif   !timee>=tnextwrite
+    endif   !is_time_due(tnextwrite)
   endif     !lsegr .EQV. .true.
 
 
-  if( timee>=tnextwrite) then
+  if( is_time_due(tnextwrite)) then
     allocate (writearrayg(k1,tnor+2))
     writearrayg = 0.
     do n=1,tnor+2
@@ -1686,7 +1687,7 @@ implicit none
     k3d(:,:,k,tnor+2) = convppb
   endif
 
-  if( timee>=tnextwrite) then
+  if( is_time_due(tnextwrite)) then
      writearray(k,tnor+1)=sum(T_abs)/(imax*jmax)
      writearray(k,tnor+2)=sum(convppb)/(imax*jmax)
   endif
@@ -1698,7 +1699,7 @@ implicit none
 
   do i=1, tnor
     if (RC(i)%RadDep == 1 ) then
-      if (timee>=tnextwrite) then
+      if (is_time_due(tnextwrite)) then
         writearray(k,i) = sum(keff(:,:,RC(i)%Kindex,k))/(imax*jmax)
       endif
       if( lchmovie .and. (mod(timee,idtchmovie)==0)) then
@@ -1737,7 +1738,7 @@ implicit none
         call finish(routine, 'Unknown function specified')
       end select
 
-      if( timee>=tnextwrite) then
+      if( is_time_due(tnextwrite)) then
         writearray(k,i)=sum(keffT(:,:,RC(i)%Kindex))/(imax*jmax)
 !        if (lsegrk .EQV. .true.) then
 !          keffT3D(:,:,:,k) = keffT(:,:,:)
@@ -1992,7 +1993,7 @@ subroutine ratech
   endif !ql0(:,:,:) = 0
 
 
-  if(timee>=tnextwrite) then
+  if(is_time_due(tnextwrite)) then
      ztopmaxl = ztopmax
      zbasesuml = zbasesum
      zbasecountl = zbasecount

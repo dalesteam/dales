@@ -27,6 +27,7 @@
 module modcape
   use modprecision, only : field_r
   use modglobal, only : longint,kmax
+  use tstep, only: calc_next_time_from_interval, limit_dt_to_time, is_time_due
   use modlogging, only: finish, warning
 
 implicit none
@@ -50,7 +51,7 @@ contains
 !> Initializing cape crossections. Read out the namelist, initializing the variables
   subroutine initcape
     use modmpi,   only :myid,mpierr,comm3d,cmyid,D_MPI_BCAST
-    use modglobal,only :imax,jmax,ifnamopt,fname_options,dtmax,dtav_glob,ladaptive,dt_lim,cexpnr,tres,btime,checknamelisterror,&
+    use modglobal,only :imax,jmax,ifnamopt,fname_options,dtmax,dtav_glob,ladaptive,cexpnr,tres,checknamelisterror,&
                         output_prefix
     use modstat_nc,only : lnetcdf,open_nc, define_nc, redefine_nc,ncinfo,nctiminfo,writestat_dims_nc
     use fortran_support, only: nnml_output
@@ -74,9 +75,9 @@ contains
     call D_MPI_BCAST(lcape   ,1,0,comm3d,mpierr)
 
     idtav = int(dtav / tres, kind=kind(idtav))
-    tnext   = idtav+btime
+    tnext = calc_next_time_from_interval(idtav)
     if(.not.(lcape)) return
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext])
 
     if (.not. ladaptive .and. abs(dtav/dtmax-nint(dtav/dtmax))>1e-4) then
       call finish(routine, 'dtav should be a integer multiple of dtmax')
@@ -123,7 +124,7 @@ contains
 
 !>Run crosssection.
   subroutine docape
-    use modglobal, only : imax,jmax,i1,j1,k1,kmax,rlv,cp,rv,rd,rk3step,timee,rtimee,dt_lim,grav,eps1,&
+    use modglobal, only : imax,jmax,i1,j1,k1,kmax,rlv,cp,rv,rd,rk3step,rtimee,grav,eps1,&
     zf,dzf,tup,tdn,zh,kcb
     use modfields, only : u0,v0,thl0,qt0,ql0,w0,sv0,exnf,thvf,exnf,presf,rhobf
     use modstat_nc, only : lnetcdf, writestat_nc
@@ -154,12 +155,12 @@ contains
 
     if (.not. lcape) return
     if (rk3step/=3) return
-    if(timee<tnext) then
-      dt_lim = min(dt_lim,tnext-timee)
+    if(.not. is_time_due(tnext)) then
+      call limit_dt_to_time([tnext])
       return
     end if
-    tnext = tnext+idtav
-    dt_lim = minval((/dt_lim,tnext-timee/))
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
 
 #if defined(DALES_GPU)
     call update_host

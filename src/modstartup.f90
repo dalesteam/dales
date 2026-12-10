@@ -67,7 +67,7 @@ contains
       !      Thijs Heus                   15/06/2007                    |
       !-----------------------------------------------------------------|
 
-    use modglobal,         only : version,initglobal,iexpnr, ltotruntime, runtime, dtmax, dtav_glob,timeav_glob,&
+    use modglobal,         only : version,initglobal,iexpnr, ltotruntime, runtime, dtmax, dtav_glob,timeav_glob,l_dtav_since_cold_start,&
                                   lwarmstart,startfile,trestart,&
                                   nsv,itot,jtot,kmax,xsize,ysize,x0,y0,xlat,xlon,xyear,xday,xtime,xyrot,&
                                   lcoriol,lpressgrad,igrw_damp,geodamptime,uvdamprate,lmomsubs,cu,cv,&
@@ -126,7 +126,7 @@ contains
 
     !declare namelists
     namelist/RUN/ &
-        iexpnr,lwarmstart,startfile,ltotruntime, runtime,dtmax,wctime,dtav_glob,timeav_glob,&
+        iexpnr,lwarmstart,startfile,ltotruntime, runtime,dtmax,wctime,dtav_glob,timeav_glob,l_dtav_since_cold_start,&
         trestart,irandom,randthl,randqt,krand,nsv,courant,peclet,ladaptive,author,&
         krandumin, krandumax, randu,&
         nprocx,nprocy,loutdirs, iinput
@@ -219,6 +219,7 @@ contains
     call D_MPI_BCAST(trestart   ,1,0,commwrld,mpierr)
     call D_MPI_BCAST(dtmax      ,1,0,commwrld,mpierr)
     call D_MPI_BCAST(dtav_glob  ,1,0,commwrld,mpierr)
+    call D_MPI_BCAST(l_dtav_since_cold_start,1,0,commwrld,mpierr)
     call D_MPI_BCAST(ltotruntime,1,0,commwrld,mpierr)
     call D_MPI_BCAST(wctime     ,1,0,commwrld,mpierr)
     call D_MPI_BCAST(timeav_glob,1,0,commwrld,mpierr)
@@ -1353,6 +1354,7 @@ contains
   !  if trestart = 0, no periodic restart files will be written.
   subroutine writerestartfiles
     use modglobal, only : trestart,itrestart,tnextrestart,dt_lim,timee,timeleft,rk3step
+    use tstep, only: limit_dt_to_time
 #if defined(DALES_GPU)
     use modgpu, only: update_host
 #endif
@@ -1361,7 +1363,7 @@ contains
     if (timee == 0) return
     if (rk3Step/=3) return
 
-    if (timee<tnextrestart) dt_lim = min(dt_lim,tnextrestart-timee)
+    if (timee<tnextrestart) call limit_dt_to_time([tnextrestart])
 
     ! if trestart > 0, write a restartfile every trestart seconds and at the end
     ! if trestart = 0, write restart files only at the end of the simulation

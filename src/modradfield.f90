@@ -23,7 +23,7 @@
 module modradfield
   use modprecision, only : field_r
   use modglobal, only : longint
-  use modprecision, only : field_r
+  use tstep, only: calc_next_time_from_interval, limit_dt_to_time, is_time_due
   use modlogging, only: finish
 
 implicit none
@@ -50,7 +50,7 @@ contains
   subroutine initradfield
     use modmpi,   only :myid,comm3d,myidx,myidy,D_MPI_BCAST
     use modglobal,only :imax,jmax,i1,ih,j1,jh,cexpnr,ifnamopt,fname_options,dtmax,dtav_glob,&
-         timeav_glob,ladaptive,dt_lim,btime,tres,checknamelisterror,&
+            timeav_glob,ladaptive,tres,checknamelisterror,&
          output_prefix
     use modstat_nc,only : open_nc, define_nc,ncinfo,nctiminfo,writestat_dims_nc
     use fortran_support, only: nnml_output
@@ -79,8 +79,8 @@ contains
     idtav = int(dtav/tres,kind=longint)
     itimeav = int(timeav/tres,kind=longint)
 
-    tnext      = idtav   +btime ! sample time
-    tnextwrite = itimeav +btime ! write time
+    tnext      = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
     nsamples = int(itimeav/idtav)
 
     if(.not.(lradfield)) return
@@ -89,7 +89,7 @@ contains
     call finish(routine, "radfield not supported on GPU")
 #endif
 
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext, tnextwrite])
 
 
     if (abs(timeav/dtav-nsamples)>1e-4) then
@@ -149,25 +149,25 @@ contains
 
 
   subroutine radfield
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step
     implicit none
 
     if (.not. lradfield) return
     if (rk3step/=3) return
 
-    if(timee<tnext .and. timee<tnextwrite) then
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    if(.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
-    if (timee>=tnext) then
-      tnext = tnext+idtav
+    if (is_time_due(tnext)) then
+      tnext = calc_next_time_from_interval(idtav)
       call sample_radfield
     end if
-    if (timee>=tnextwrite) then
-      tnextwrite = tnextwrite+itimeav
+    if (is_time_due(tnextwrite)) then
+      tnextwrite = calc_next_time_from_interval(itimeav)
       call writestat_radfield
     end if
-    dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    call limit_dt_to_time([tnext, tnextwrite])
   end subroutine radfield
 
 

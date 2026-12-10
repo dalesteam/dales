@@ -24,7 +24,7 @@
 !
 module modlsmcrosssection
 
-
+  use tstep, only : limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modglobal, only : longint
   use modsurfdata,only : ksoilmax
   use modlogging, only: finish
@@ -72,7 +72,7 @@ contains
 !> Initializing lsmcrosssection. Read out the namelist, initializing the variables
   subroutine initlsmcrosssection
     use modmpi,      only : myid,myidy,mpierr,comm3d,cmyid,D_MPI_BCAST
-    use modglobal,   only : imax,jmax,ifnamopt,fname_options,dtmax,dtav_glob,ladaptive,j1,dt_lim,cexpnr,tres,btime,checknamelisterror,&
+    use modglobal,   only : imax,jmax,ifnamopt,fname_options,dtmax,dtav_glob,ladaptive,j1,cexpnr,tres,checknamelisterror,&
                             output_prefix
     use modstat_nc,  only : lnetcdf,open_nc, define_nc,ncinfo,nctiminfo,writestat_dims_nc
     use modsurfdata, only : isurf
@@ -118,9 +118,9 @@ contains
     call D_MPI_BCAST(crossplane ,1,0,comm3d,mpierr)
 
     idtav = int(dtav / tres, kind=kind(idtav))
-    tnext   = idtav+btime
+    tnext = calc_next_time_from_interval(idtav)
     if(.not.(lcross .or. lcrosssoil)) return
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext])
 
     if (lcrosssoil) then
     if((crossheight>ksoilmax) .or. crossplane>j1) then
@@ -440,19 +440,19 @@ contains
   end subroutine initlsmcrosssection
 !>Run lsmcrosssection. Mainly timekeeping
   subroutine lsmcrosssection
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step
     use modstat_nc, only : writestat_nc
     implicit none
 
 
     if (.not. (lcross .or. lcrosssoil)) return
     if (rk3step/=3) return
-    if(timee<tnext) then
-      dt_lim = min(dt_lim,tnext-timee)
+    if(.not. is_time_due(tnext)) then
+      call limit_dt_to_time([tnext])
       return
     end if
-    tnext = tnext+idtav
-    dt_lim = minval((/dt_lim,tnext-timee/))
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
 
     if (lcrosssoil) then
        call wrtvert

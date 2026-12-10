@@ -21,6 +21,8 @@
 module modnetcdfstats
 
 use modglobal
+use modstat_nc, only: nchandle_error
+use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
 
 implicit none
 private
@@ -28,7 +30,8 @@ public :: initnetcdfstats, netcdfstats, exitnetcdfstats
 
 save
   !namelist variables
-  real                 :: dtav,tnext
+  real                 :: dtav
+  integer(kind=longint):: tnext
   logical              :: lnetcdf  = .false.
   integer              :: ncklimit = 60
 
@@ -104,10 +107,11 @@ contains
 
     implicit none
 
-    integer             :: status
-    character(len = 20) :: ncfile
-    integer             :: n, ierr
-    character(20)       :: name
+    integer               :: status
+    character(len = 20)   :: ncfile
+    integer               :: n, ierr
+    integer(kind=longint) :: idtav
+    character(20)         :: name
 
     namelist/NAMNETCDFSTATS/ &
     dtav,lnetcdf,ncklimit
@@ -125,8 +129,9 @@ contains
     call MPI_BCAST(ncklimit   ,1,MPI_INTEGER, 0,comm3d,mpierr)
 
     if(.not.(lnetcdf)) return
-    tnext = dtav-1e-6
-    dt_lim = min(dt_lim,tnext)
+    idtav = int(dtav/tres, kind=longint)
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
 
     if (.not. ladaptive .and. abs(dtav/dtmax-nint(dtav/dtmax))>1e-4) then
       stop 'NETCDFSTATS: dtav should be a integer multiple of dtmax'
@@ -204,12 +209,12 @@ contains
     if (rk3step/=3) return
     if (rk3step/=3) return
     if (timee==0) return
-    if(timee<tnext) then
-      dt_lim = min(dt_lim,tnext-timee)
+    if(.not. is_time_due(int(tnext, kind=longint))) then
+      call limit_dt_to_time([int(tnext, kind=longint)])
       return
     end if
-    tnext = tnext+dtav
-    dt_lim = min(dt_lim,tnext)
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([int(tnext, kind=longint)])
 
     call do_netcdfstats
     nccall = nccall + 1
@@ -578,20 +583,5 @@ contains
     if (status /= nf90_noerr) call nchandle_error(status)
 
   end subroutine exitnetcdfstats
-
-  subroutine nchandle_error(status)
-
-    use typeSizes
-    use netcdf
-    implicit none
-
-    integer, intent(in) :: status
-
-    if(status /= nf90_noerr) then
-      print *, trim(nf90_strerror(status))
-      stop "Stopped"
-    end if
-
-  end subroutine nchandle_error
 
 end module modnetcdfstats
