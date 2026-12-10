@@ -51,18 +51,16 @@ module modfft2d_fftw_t
 contains
 
   !> Initialize a 2D FFT with the FFTW backend.
-  !!
-  !! Note: FFTW_MEASURE overwrites the contents of input during planning.
   subroutine fftw2d_init(this, grid_sizes, nh, pgrid_sizes, pgrid_idx, comm, input)
 
     class(fft2d_fftw_t), intent(inout) :: this
 
-    integer,              intent(in) :: grid_sizes(3)
-    integer,              intent(in) :: nh
-    integer,              intent(in) :: pgrid_sizes(2)
-    integer,              intent(in) :: pgrid_idx(2) !< Coordinates of the process in the process grid.
-    type(mpi_comm),       intent(in) :: comm
-    real(pois_r), target, intent(in) :: input(:)
+    integer,               intent(in) :: grid_sizes(3)  !< Sizes of the grid in x y and z directions.
+    type(mpi_comm),        intent(in) :: comm           !< MPI communicator for the process grid.
+    integer,               intent(in) :: nh             !< Number of halo cells.
+    integer,               intent(in) :: pgrid_sizes(2) !< Sizes of the process grid in x and y directions.
+    integer,               intent(in) :: pgrid_idx(2)   !< Coordinates of the process in the process grid.
+    real(pois_r), target,  intent(in) :: input(:)       !< Pointer to the input data.
 
     character(len=*), parameter :: routine = modname//'/fftw2d_init'
 
