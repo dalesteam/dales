@@ -116,15 +116,15 @@ contains
         call this%transposer%z_to_x(this%data)
 
         do ibatch = 1, this%n_fft_x
-          signal_start = 1 + (ibatch - 1) * this%size_y
-          call rfftf(int(this%size_y, int32), this%data(signal_start:), this%work_x)
+          signal_start = 1 + (ibatch - 1) * this%size_x
+          call rfftf(int(this%size_x, int32), this%data(signal_start:), this%work_x)
         end do
 
         call this%transposer%x_to_y(this%data)
         
         do ibatch = 1, this%n_fft_y
-          signal_start = 1 + (ibatch - 1) * this%size_x
-          call rfftf(int(this%size_x, int32), this%data(signal_start:), this%work_y)
+          signal_start = 1 + (ibatch - 1) * this%size_y
+          call rfftf(int(this%size_y, int32), this%data(signal_start:), this%work_y)
         end do
 
         call this%transposer%y_to_z(this%data)
@@ -132,15 +132,15 @@ contains
         call this%transposer%z_to_y(this%data)
 
         do ibatch = 1, this%n_fft_y
-          signal_start = 1 + (ibatch - 1) * this%size_x
-          call rfftb(int(this%size_x, int32), this%data(signal_start:), this%work_y)
+          signal_start = 1 + (ibatch - 1) * this%size_y
+          call rfftb(int(this%size_y, int32), this%data(signal_start:), this%work_y)
         end do
 
         call this%transposer%y_to_x(this%data)
 
         do ibatch = 1, this%n_fft_x
-          signal_start = 1 + (ibatch - 1) * this%size_y
-          call rfftb(int(this%size_y, int32), this%data(signal_start:), this%work_x)
+          signal_start = 1 + (ibatch - 1) * this%size_x
+          call rfftb(int(this%size_x, int32), this%data(signal_start:), this%work_x)
         end do
 
         call this%transposer%x_to_z(this%data)
