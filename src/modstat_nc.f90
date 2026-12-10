@@ -1165,14 +1165,14 @@ contains
     if (lsync) call sync_nc(ncid)
   end subroutine writestat_1D_nc_float
 
-  subroutine writestat_2D_nc(ncid,nvar,ncname,vars,nrec,dim1,dim2,offsets,slice_start,slice_count,slice_map)
+  subroutine writestat_2D_nc(ncid,nvar,ncname,vars,nrec,dim1,dim2,offsets,slice_start,slice_count)
     implicit none
     integer, intent(in)                      :: ncid,nvar,dim1,dim2
     integer, intent(in)                      :: nrec
     real,dimension(:,:,:),intent(in)         :: vars
     character(*), dimension(:,:),intent(in)  :: ncname
     integer, intent(in), optional            :: offsets(2)
-    integer, intent(in), optional            :: slice_start(4), slice_count(4), slice_map(4)
+    integer, intent(in), optional            :: slice_start(4), slice_count(4) ! use if you want to write a 2d slice in a 3d array
 
     integer :: n,varid
     integer :: start(3)
@@ -1188,27 +1188,22 @@ contains
     do n=1,nvar
        call nchandle_error(ncid,nf90_inq_varid(ncid, ncname(n,1), VarID))
        if (present(slice_start)) then
-        if (present(slice_map)) then
-          call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n), &
-                       start=slice_start, count=slice_count, map=slice_map))
-        else
-          call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n), &
-                       start=slice_start, count=slice_count))
-        end if
+        call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n), &
+                     start=slice_start, count=slice_count))
        else
         call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n),start,(/dim1,dim2,1/)))
        end if
     end do
     if (lsync) call sync_nc(ncid)
   end subroutine writestat_2D_nc
-  subroutine writestat_2D_nc_float(ncid,nvar,ncname,vars,nrec,dim1,dim2,offsets,slice_start,slice_count,slice_map)
+  subroutine writestat_2D_nc_float(ncid,nvar,ncname,vars,nrec,dim1,dim2,offsets,slice_start,slice_count)
     implicit none
     integer, intent(in)                      :: ncid,nvar,dim1,dim2
     integer, intent(in)                      :: nrec
     real(real32),dimension(:,:,:),intent(in)         :: vars
     character(*), dimension(:,:),intent(in)  :: ncname
     integer, intent(in), optional            :: offsets(2)
-    integer, intent(in), optional            :: slice_start(4), slice_count(4), slice_map(4)
+    integer, intent(in), optional            :: slice_start(4), slice_count(4) ! use if you want to write a 2d slice in a 3d array
 
     integer :: n,varid
     integer :: start(3)
@@ -1224,13 +1219,8 @@ contains
     do n=1,nvar
        call nchandle_error(ncid,nf90_inq_varid(ncid, ncname(n,1), VarID))
        if (present(slice_start)) then
-        if (present(slice_map)) then
-          call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n), &
-                       start=slice_start, count=slice_count, map=slice_map))
-        else
-          call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n), &
-                       start=slice_start, count=slice_count))
-        end if
+        call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n), &
+                     start=slice_start, count=slice_count))
        else
         call nchandle_error(ncid,nf90_put_var(ncid, VarID, vars(1:dim1,1:dim2,n),start,(/dim1,dim2,1/)))
        end if
