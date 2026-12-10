@@ -97,20 +97,6 @@ subroutine limit_dt_to_time(next_times)
   if (time_to_next > 0) dt_lim = min(dt_lim, time_to_next)
 end subroutine limit_dt_to_time
 
-!> Test if output is due on the selected cold-start or warm-start phase.
-function is_interval_due(interval) result(is_due)
-  use modglobal, only: timee, btime, l_dtav_since_cold_start
-  implicit none
-  integer(longint), intent(in) :: interval
-  integer(longint) :: origin
-  logical :: is_due
-
-  origin = 0
-  if (.not. l_dtav_since_cold_start) origin = btime
-  is_due = .false.
-  if (interval > 0 .and. timee > origin) is_due = mod(timee - origin, interval) == 0
-end function is_interval_due
-
 !> \brief Initializes the time stepping scheme.
 subroutine inittstep
 
