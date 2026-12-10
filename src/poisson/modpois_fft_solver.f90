@@ -7,6 +7,7 @@ module modpois_fft_solver
   use modfft2d_t,       only: fft2d_t, FORWARD_FFT, BACKWARD_FFT, fft2d_make_plan
   use modmpi,           only: myidx, myidy, nprocx, nprocy, comm3d
   use modprecision,     only: pois_r, longint
+  use modtimer,         only: timer_tic, timer_toc
 
   implicit none
 
@@ -217,6 +218,8 @@ contains
 
     integer :: i, j, k
 
+    call timer_tic(routine)
+
     call fft%exec(FORWARD_FFT)
 
     call tridiagional_solve
@@ -234,6 +237,8 @@ contains
       end do
     end do
 
+    call timer_toc(routine)
+
   end subroutine fft_solve
 
   subroutine fft_solver_exit()
@@ -244,8 +249,12 @@ contains
 
   subroutine tridiagional_solve
 
+    character(len=*), parameter :: routine = modname//'/tridiagional_solve'
+
     real(pois_r) :: z, bbk
     integer      :: i, j, k
+
+    call timer_tic(routine)
 
     !$acc parallel loop collapse(2) default(present) private(z) async(1)
     !$omp target teams loop collapse(2)
@@ -306,6 +315,8 @@ contains
     end do
 
     !$acc wait
+
+    call timer_toc(routine)
 
   end subroutine tridiagional_solve
 

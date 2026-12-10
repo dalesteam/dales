@@ -6,6 +6,7 @@ module modfft2d_fftpack_t
   use modprecision, only: pois_r, int32
   use modmpiinterface, only: mpi_comm
   use modtranspose, only: transposer_t
+  use modtimer, only: timer_tic, timer_toc
 
   implicit none
 
@@ -111,6 +112,8 @@ contains
     integer :: ibatch
     integer :: signal_start
 
+    call timer_tic(routine)
+
     select case (direction)
       case (FORWARD_FFT)
         call this%transposer%z_to_x(this%data)
@@ -147,6 +150,8 @@ contains
       case default
         call finish(routine, 'Invalid FFT direction')
     end select
+
+    call timer_toc(routine)
 
   end subroutine fftpack2d_exec
 

@@ -12,6 +12,7 @@ module modfft2d_fftw_t
   use modprecision,                only: pois_r
   use modtranspose,                only: transposer_t
   use fortran_support,             only: finish
+  use modtimer,                    only: timer_tic, timer_toc
 
   implicit none
 
@@ -158,6 +159,8 @@ contains
 #ifdef USE_FFTW
     real(pois_r), pointer :: p201(:,:,:)
 
+    call timer_tic(routine)
+
     if (.not. c_associated(this%plan_x_fwd)) call finish(routine, 'FFTW plan is not initialized')
 
     select case (direction)
@@ -186,6 +189,8 @@ contains
       case default
         call finish(routine, 'Invalid FFT direction')
     end select
+
+    call timer_toc(routine)
 #endif
 
   end subroutine fftw2d_exec

@@ -9,6 +9,7 @@ module modfft2d_cufft_t
   use modmpiinterface, only: mpi_comm
   use modprecision,    only: pois_r
   use modtranspose,    only: transposer_t
+  use modtimer,        only: timer_tic, timer_toc
 
   implicit none
 
@@ -174,6 +175,8 @@ contains
     integer :: istat
 
 #ifdef USE_CUDA
+    call timer_tic(routine)
+
     select case (direction)
       case (FORWARD_FFT)
         call this%transposer%z_to_x(this%data)
@@ -238,6 +241,8 @@ contains
       case default
         call finish(routine, 'Invalid FFT direction')
     end select
+
+    call timer_toc(routine)
 #endif
 
   end subroutine cufft2d_exec
