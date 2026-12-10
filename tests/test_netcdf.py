@@ -157,6 +157,12 @@ def crosssection_run(tmp_path_factory, lparallel, lcrosssection_add_slice_coordi
             "crossheight": CROSSHEIGHT,
             "crossplane": CROSSPLANE,
         },
+        "NAMLSM": {"lags": True},
+        "NAMAGSCROSS": {"lAGScross": True, "dtav": 1},
+        "NAMRADFIELD": {
+            "lradfield": True,
+            "dtav": 1,
+        },
         "NAMNETCDFSTATS": {
             "lcrosssection_add_slice_coordinate": lcrosssection_add_slice_coordinate,
             "lparallel": lparallel,
@@ -221,6 +227,18 @@ def lsm_outputs(crosssection_run):
         "surface": open_dales_output(str(tmp_case / "surfcross*.nc")),
     }
 
+@pytest.fixture(scope="session")
+def radfield_outputs(crosssection_run):
+    tmp_case, _ = crosssection_run
+    return {
+        "radfield": open_dales_output(str(tmp_case / "radfield.*.nc")),
+        "profiles": open_dales_output(str(tmp_case / "profiles.*.nc")),
+    }
+
+@pytest.fixture(scope="session")
+def agscross_output(crosssection_run):
+    tmp_case, _ = crosssection_run
+    return open_dales_output(str(tmp_case / "crossAGS.*.nc"))
 
 @pytest.fixture(scope="session")
 def point_outputs(crosssection_run):
@@ -353,6 +371,45 @@ def test_crosssection_coordinates(crosssection_run, atmospheric_outputs):
         assert crossxz["ym"].item() == fielddump["ym"].isel(ym=CROSSPLANE - 1).item()
         assert crossyz["xt"].item() == fielddump["xt"].isel(xt=CROSSORTHO - 1).item()
         assert crossyz["xm"].item() == fielddump["xm"].isel(xm=CROSSORTHO - 1).item()
+
+def test_radfield_outputs(crosssection_run, radfield_outputs):
+    _, add_slice_coordinate = crosssection_run
+    radfield = radfield_outputs["radfield"]
+    profiles = radfield_outputs["profiles"]
+    assert "hfls" in radfield.variables
+    assert "hfss" in radfield.variables
+    assert "rlds" in radfield.variables
+    assert "rlus" in radfield.variables
+
+    assert "tabot" in radfield.variables
+    assert "uabot" in radfield.variables
+    assert "vabot" in radfield.variables
+
+    assert radfield["hfls"].dims == ("xt", "yt", "time")[::-1]
+    assert radfield["hfss"].dims == ("xt", "yt", "time")[::-1]
+    assert radfield["rlds"].dims == ("xt", "yt", "time")[::-1]
+    assert radfield["rlus"].dims == ("xt", "yt", "time")[::-1]
+    if add_slice_coordinate:
+        assert radfield["tabot"].dims == ("xt", "yt", "zt", "time")[::-1]
+        assert radfield["uabot"].dims == ("xm", "yt", "zt", "time")[::-1]
+        assert radfield["vabot"].dims == ("xt", "ym", "zt", "time")[::-1]
+
+        assert radfield.zt.item() == profiles.zt.isel(zt=0).item()
+    else:
+        assert radfield["tabot"].dims == ("xt", "yt", "time")[::-1]
+        assert radfield["uabot"].dims == ("xm", "yt", "time")[::-1]
+        assert radfield["vabot"].dims == ("xt", "ym", "time")[::-1]
+
+
+def test_agscross_output(agscross_output, lsm_outputs):
+    ags = agscross_output
+    surface = lsm_outputs["surface"]
+    assert {"An", "Resp", "wco2", "rs", "ra", "CO2", "tskin", "tsoil1", "LE", "H", "G0"} <= set(ags.data_vars)
+    for var in ("An", "Resp", "wco2", "rs", "ra", "CO2", "tskin", "tsoil1", "LE", "H", "G0"):
+        assert ags[var].dims == ("time", "yt", "xt")
+    xr.testing.assert_equal(ags.time, surface.time)
+    for var in ("LE", "H", "G0"):
+        xr.testing.assert_allclose(ags[var], surface[var], rtol=1e-5, atol=1e-6)
 
 
 def test_slice_matches_fielddump(atmospheric_outputs):

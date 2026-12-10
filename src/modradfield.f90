@@ -20,9 +20,9 @@ module modradfield
 
   use fortran_support,   only: finish, nnml_output
   use modfields,         only: rhof, qt0, ql0, tmp0, u0, v0, presf
-  use modglobal,         only: itot, jtot, i1, j1, kmax, dzf, ifnamopt, &
+  use modglobal,         only: itot, jtot, i1, j1, kmax, zf, dzf, ifnamopt, &
                                dtav_glob, timeav_glob, cu, cv, tup, tdn, cp, &
-                               rlv, checknamelisterror, output_prefix
+                               rlv, checknamelisterror, output_prefix, crosssection_xy, coordinate_axis_z
   use modmpi,            only: D_MPI_BCAST, commwrld, myid
   use modnetcdf_file_t,  only: cross_section_file_t
   use modprecision,      only: field_r
@@ -30,6 +30,7 @@ module modradfield
                                swdir, swdif, sw_up_toa, sw_dn_toa, lw_up_toa, &
                                sw_up_ca_toa, lw_up_ca_toa
   use modstat_nc_files,  only: add_output_file, is_sampling_timestep, is_writing_timestep
+  use modstat_nc,        only: crosssection_dimensions, lcrosssection_add_slice_coordinate
   use modsurfdata,       only: qtflux, thlflux
   use modthermodynamics, only: calc_qsat
   use modtimer,          only: timer_tic, timer_toc
@@ -82,6 +83,8 @@ contains
   subroutine initradfield
 
     character(len=*), parameter :: routine = modname//'/initradfield'
+    real(field_r)    :: loc
+    character(len=4) :: model_level_u_dims, model_level_v_dims, model_level_w_dims, model_level_scalar_dims, surface_scalar_dims
 
     if (lradfield) then
 #if defined(DALES_GPU)
@@ -94,41 +97,45 @@ contains
 
       nsamples = timeav / dtav
 
-      ofile = cross_section_file_t(trim(output_prefix)//'radfield', nx=itot, ny=jtot)
+      call crosssection_dimensions(crosssection_xy, model_level_u_dims, model_level_v_dims, model_level_w_dims, &
+                                   model_level_scalar_dims, &
+                                   add_slice_coordinate=lcrosssection_add_slice_coordinate)
+      call crosssection_dimensions(crosssection_xy, scalar_dims=surface_scalar_dims)
+      ofile = cross_section_file_t(trim(output_prefix)//'radfield', nx=itot, ny=jtot, loc=zf(1), slice_axis=coordinate_axis_z)
       call add_output_file(ofile, dtav, ofile_id, dt_write=timeav)
 
-      call ofile%add_var('hfls','surface upward latent heat flux','W/m2','tt0t')
-      call ofile%add_var('hfss','surface upward sensible heat flux','W/m2','tt0t')
-      call ofile%add_var('rlds','surface downwellling longwave flux','W/m2','tt0t')
-      call ofile%add_var('rlus','surface upwelling longwave flux','W/m2','tt0t')
-      call ofile%add_var('rsds','surface downwellling shortwave flux','W/m2','tt0t')
-      call ofile%add_var('rsus','surface upwellling shortwave flux','W/m2','tt0t')
-      call ofile%add_var('rsdtm','TOM incoming shortwave flux','W/m2','tt0t')
-      call ofile%add_var('rldtm','TOM incoming longwave flux','W/m2','tt0t')
-      call ofile%add_var('rsutm','TOM outgoing shortwave flux','W/m2','tt0t')
-      call ofile%add_var('rlutm','TOM outgoing longwave flux','W/m2','tt0t')
-      call ofile%add_var('rsdscs','surface downwelling shortwave flux - clear sky','W/m2','tt0t')
-      call ofile%add_var('rsuscs','surface upwelling shortwave flux - clear sky','W/m2','tt0t')
-      call ofile%add_var('rldscs','surface downwelling longwave flux - clear sky','W/m2','tt0t')
-      call ofile%add_var('rluscs','surface upwelling longwave flux - clear sky','W/m2','tt0t')
-      call ofile%add_var('rsutmcs','TOM outgoing shortwave flux - clear sky','W/m2','tt0t')
-      call ofile%add_var('rlutmcs','TOM outgoing longwave flux - clear sky','W/m2','tt0t')
-      call ofile%add_var('rsds_dir','surface downwellling shortwave direct flux','W/m2','tt0t')
-      call ofile%add_var('rsds_dif','surface downwellling shortwave diffuse flux','W/m2','tt0t')
+      call ofile%add_var('hfls','surface upward latent heat flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('hfss','surface upward sensible heat flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rlds','surface downwellling longwave flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rlus','surface upwelling longwave flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rsds','surface downwellling shortwave flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rsus','surface upwellling shortwave flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rsdtm','TOM incoming shortwave flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rldtm','TOM incoming longwave flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rsutm','TOM outgoing shortwave flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rlutm','TOM outgoing longwave flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rsdscs','surface downwelling shortwave flux - clear sky','W/m2',surface_scalar_dims)
+      call ofile%add_var('rsuscs','surface upwelling shortwave flux - clear sky','W/m2',surface_scalar_dims)
+      call ofile%add_var('rldscs','surface downwelling longwave flux - clear sky','W/m2',surface_scalar_dims)
+      call ofile%add_var('rluscs','surface upwelling longwave flux - clear sky','W/m2',surface_scalar_dims)
+      call ofile%add_var('rsutmcs','TOM outgoing shortwave flux - clear sky','W/m2',surface_scalar_dims)
+      call ofile%add_var('rlutmcs','TOM outgoing longwave flux - clear sky','W/m2',surface_scalar_dims)
+      call ofile%add_var('rsds_dir','surface downwellling shortwave direct flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rsds_dif','surface downwellling shortwave diffuse flux','W/m2',surface_scalar_dims)
 
-      call ofile%add_var('prw','water vapor path','kg/m2','tt0t')
-      call ofile%add_var('clwvi','condensed water path','kg/m2','tt0t')
-      call ofile%add_var('clivi','ice water path','kg/m2','tt0t')
-      call ofile%add_var('spwr','saturated water vapor path','kg/m2','tt0t')
-      call ofile%add_var('uabot','eastward wind at lowest model level','m/s','mt0t')
-      call ofile%add_var('vabot','northward wind at lowest model level','m/s','tm0t')
-      call ofile%add_var('tabot','air temperature at lowest model level','K','tt0t')
+      call ofile%add_var('prw','water vapor path','kg/m2',surface_scalar_dims)
+      call ofile%add_var('clwvi','condensed water path','kg/m2',surface_scalar_dims)
+      call ofile%add_var('clivi','ice water path','kg/m2',surface_scalar_dims)
+      call ofile%add_var('spwr','saturated water vapor path','kg/m2',surface_scalar_dims)
+      call ofile%add_var('uabot','eastward wind at lowest model level','m/s',model_level_u_dims)
+      call ofile%add_var('vabot','northward wind at lowest model level','m/s',model_level_v_dims)
+      call ofile%add_var('tabot','air temperature at lowest model level','K',model_level_scalar_dims)
 
-      call ofile%add_var('rsdt','TOA incoming shortwave flux','W/m2','tt0t')
-      call ofile%add_var('rsut','TOA outgoing shortwave flux','W/m2','tt0t')
-      call ofile%add_var('rlut','TOA outgoing longwave flux','W/m2','tt0t')
-      call ofile%add_var('rsutcs','TOA outgoing shortwave flux - clear sky','W/m2','tt0t')
-      call ofile%add_var('rlutcs','TOA outgoing longwave flux - clear sky','W/m2','tt0t')
+      call ofile%add_var('rsdt','TOA incoming shortwave flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rsut','TOA outgoing shortwave flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rlut','TOA outgoing longwave flux','W/m2',surface_scalar_dims)
+      call ofile%add_var('rsutcs','TOA outgoing shortwave flux - clear sky','W/m2',surface_scalar_dims)
+      call ofile%add_var('rlutcs','TOA outgoing longwave flux - clear sky','W/m2',surface_scalar_dims)
 
       call timer_toc(routine)
     end if

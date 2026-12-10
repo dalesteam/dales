@@ -29,11 +29,12 @@
 module modAGScross
 
 
-  use modglobal, only : longint, kmax, itot, jtot
+  use modglobal, only : longint, kmax, itot, jtot, crosssection_xy
   use modlogging, only: finish, warning
   use modnetcdf_file_t, only : cross_section_file_t
   use modprecision, only : field_r
   use modstat_nc_files, only : add_output_file, is_sampling_timestep
+  use modstat_nc, only : crosssection_dimensions
   use tstep,            only : calc_next_time_from_interval, limit_dt_to_time, is_time_due
 
 implicit none
@@ -63,6 +64,7 @@ contains
    implicit none
 
     integer :: ierr
+    character(len=4) :: surface_scalar_dims
     character(len=*), parameter :: routine = modname//'/initAGScross'
 
     namelist/NAMAGScross/ &
@@ -96,50 +98,51 @@ contains
     if (ksoilmax /= 4) call finish(routine, 'ksoilmax is not equal to 4... this can give problems with AGScross.f90... update this file as well')
 
     ags_file = cross_section_file_t(trim(output_prefix)//'crossAGS', nx=itot, ny=jtot, lgpu=.false.)
+    call crosssection_dimensions(crosssection_xy, scalar_dims=surface_scalar_dims)
     call add_output_file(ags_file, dtav, ags_file_id)
     ags_file_enabled = .true.
 
-    call ags_file%add_var('An', 'xy AGScross of An', 'mg/m2/s', 'tt0t')
-    call ags_file%add_var('Resp', 'xy AGScross of Resp', 'mg/m2/s', 'tt0t')
-    call ags_file%add_var('wco2', 'xy AGScross of wco2', 'ppm m/s', 'tt0t')
-    call ags_file%add_var('rs', 'xy AGScross of diagnosed rs', 's/m', 'tt0t')
-    call ags_file%add_var('ra', 'xy AGScross of ra', 's/m', 'tt0t')
-    call ags_file%add_var('rsCO2', 'xy AGScross of rsCO2', 's/m', 'tt0t')
-    call ags_file%add_var('rsveg', 'xy AGScross of rsveg=rsAgs', 's/m', 'tt0t')
-    call ags_file%add_var('rssoil', 'xy AGScross of rssoil', 's/m', 'tt0t')
-    call ags_file%add_var('fstr', 'xy AGScross of stress fnct.', '-', 'tt0t')
-    call ags_file%add_var('phiw1', 'xy AGScross of phiw top', '-', 'tt0t')
-    call ags_file%add_var('phiw2', 'xy AGScross of phiw level 2', '-', 'tt0t')
-    call ags_file%add_var('phiw3', 'xy AGScross of phiw level 3', '-', 'tt0t')
-    call ags_file%add_var('phiw4', 'xy AGScross of phiw level 4', '-', 'tt0t')
-    call ags_file%add_var('CO2', 'xy AGScross of CO2 (grid 1)', 'ppm', 'tt0t')
-    call ags_file%add_var('tskin', 'xy AGScross of curr. tskin', 'K', 'tt0t')
-    call ags_file%add_var('tskinm', 'xy AGScross of prev. tskin', 'K', 'tt0t')
-    call ags_file%add_var('tsoil1', 'xy AGScross of tsoil top', 'K', 'tt0t')
-    call ags_file%add_var('tsoil2', 'xy AGScross of tsoil lvl 2', 'K', 'tt0t')
-    call ags_file%add_var('tsoil3', 'xy AGScross of tsoil lvl 3', 'K', 'tt0t')
-    call ags_file%add_var('tsoil4', 'xy AGScross of tsoil lvl 4', 'K', 'tt0t')
-    call ags_file%add_var('wtheta', 'xy AGScross of kin. heat fl', 'K m/s', 'tt0t')
-    call ags_file%add_var('wq', 'xy AGScross of kin. wat. fl', 'm/s', 'tt0t')
-    call ags_file%add_var('lwp', 'xy AGScross of liq. wat. p.', 'kg/m2', 'tt0t')
-    call ags_file%add_var('tau', 'xy AGScross of opt. thickn.', '-', 'tt0t')
-    call ags_file%add_var('swd', 'xy AGScross of SW down rad.', 'W/m2', 'tt0t')
-    call ags_file%add_var('swu', 'xy AGScross of SW up rad.', 'W/m2', 'tt0t')
-    call ags_file%add_var('lwd', 'xy AGScross of LW down rad.', 'W/m2', 'tt0t')
-    call ags_file%add_var('lwu', 'xy AGScross of LW up rad.', 'W/m2', 'tt0t')
-    call ags_file%add_var('ci', 'xy AGScross of int CO2 conc', 'mg/m3', 'tt0t')
-    call ags_file%add_var('gc_CO2', 'xy AGScross of gc_CO2', 'mm/s', 'tt0t')
-    call ags_file%add_var('PAR', 'xy AGScross of PAR', 'W/m2', 'tt0t')
-    call ags_file%add_var('Qnet', 'xy AGScross of Qnet', 'W/m2', 'tt0t')
-    call ags_file%add_var('LE', 'xy AGScross of LE', 'W/m2', 'tt0t')
-    call ags_file%add_var('H', 'xy AGScross of H', 'W/m2', 'tt0t')
-    call ags_file%add_var('G0', 'xy AGScross of G0', 'W/m2', 'tt0t')
+    call ags_file%add_var('An', 'xy AGScross of An', 'mg/m2/s', surface_scalar_dims)
+    call ags_file%add_var('Resp', 'xy AGScross of Resp', 'mg/m2/s', surface_scalar_dims)
+    call ags_file%add_var('wco2', 'xy AGScross of wco2', 'ppm m/s', surface_scalar_dims)
+    call ags_file%add_var('rs', 'xy AGScross of diagnosed rs', 's/m', surface_scalar_dims)
+    call ags_file%add_var('ra', 'xy AGScross of ra', 's/m', surface_scalar_dims)
+    call ags_file%add_var('rsCO2', 'xy AGScross of rsCO2', 's/m', surface_scalar_dims)
+    call ags_file%add_var('rsveg', 'xy AGScross of rsveg=rsAgs', 's/m', surface_scalar_dims)
+    call ags_file%add_var('rssoil', 'xy AGScross of rssoil', 's/m', surface_scalar_dims)
+    call ags_file%add_var('fstr', 'xy AGScross of stress fnct.', '-', surface_scalar_dims)
+    call ags_file%add_var('phiw1', 'xy AGScross of phiw top', '-', surface_scalar_dims)
+    call ags_file%add_var('phiw2', 'xy AGScross of phiw level 2', '-', surface_scalar_dims)
+    call ags_file%add_var('phiw3', 'xy AGScross of phiw level 3', '-', surface_scalar_dims)
+    call ags_file%add_var('phiw4', 'xy AGScross of phiw level 4', '-', surface_scalar_dims)
+    call ags_file%add_var('CO2', 'xy AGScross of CO2 (grid 1)', 'ppm', surface_scalar_dims)
+    call ags_file%add_var('tskin', 'xy AGScross of curr. tskin', 'K', surface_scalar_dims)
+    call ags_file%add_var('tskinm', 'xy AGScross of prev. tskin', 'K', surface_scalar_dims)
+    call ags_file%add_var('tsoil1', 'xy AGScross of tsoil top', 'K', surface_scalar_dims)
+    call ags_file%add_var('tsoil2', 'xy AGScross of tsoil lvl 2', 'K', surface_scalar_dims)
+    call ags_file%add_var('tsoil3', 'xy AGScross of tsoil lvl 3', 'K', surface_scalar_dims)
+    call ags_file%add_var('tsoil4', 'xy AGScross of tsoil lvl 4', 'K', surface_scalar_dims)
+    call ags_file%add_var('wtheta', 'xy AGScross of kin. heat fl', 'K m/s', surface_scalar_dims)
+    call ags_file%add_var('wq', 'xy AGScross of kin. wat. fl', 'm/s', surface_scalar_dims)
+    call ags_file%add_var('lwp', 'xy AGScross of liq. wat. p.', 'kg/m2', surface_scalar_dims)
+    call ags_file%add_var('tau', 'xy AGScross of opt. thickn.', '-', surface_scalar_dims)
+    call ags_file%add_var('swd', 'xy AGScross of SW down rad.', 'W/m2', surface_scalar_dims)
+    call ags_file%add_var('swu', 'xy AGScross of SW up rad.', 'W/m2', surface_scalar_dims)
+    call ags_file%add_var('lwd', 'xy AGScross of LW down rad.', 'W/m2', surface_scalar_dims)
+    call ags_file%add_var('lwu', 'xy AGScross of LW up rad.', 'W/m2', surface_scalar_dims)
+    call ags_file%add_var('ci', 'xy AGScross of int CO2 conc', 'mg/m3', surface_scalar_dims)
+    call ags_file%add_var('gc_CO2', 'xy AGScross of gc_CO2', 'mm/s', surface_scalar_dims)
+    call ags_file%add_var('PAR', 'xy AGScross of PAR', 'W/m2', surface_scalar_dims)
+    call ags_file%add_var('Qnet', 'xy AGScross of Qnet', 'W/m2', surface_scalar_dims)
+    call ags_file%add_var('LE', 'xy AGScross of LE', 'W/m2', surface_scalar_dims)
+    call ags_file%add_var('H', 'xy AGScross of H', 'W/m2', surface_scalar_dims)
+    call ags_file%add_var('G0', 'xy AGScross of G0', 'W/m2', surface_scalar_dims)
     if (iradiation == irad_par .or. iradiation == irad_rrtmg .or. iradiation == irad_rte_rrtmgp) then
-      call ags_file%add_var('swdir', 'xy AGScross of SW dir rad.', 'W/m2', 'tt0t')
-      call ags_file%add_var('swdif', 'xy AGScross of SW diff rad.', 'W/m2', 'tt0t')
+      call ags_file%add_var('swdir', 'xy AGScross of SW dir rad.', 'W/m2', surface_scalar_dims)
+      call ags_file%add_var('swdif', 'xy AGScross of SW diff rad.', 'W/m2', surface_scalar_dims)
       if (lsplitleaf) then
-        call ags_file%add_var('PARdir', 'xy AGScross of direct PAR', 'W/m2', 'tt0t')
-        call ags_file%add_var('PARdif', 'xy AGScross of diffuse PAR', 'W/m2', 'tt0t')
+        call ags_file%add_var('PARdir', 'xy AGScross of direct PAR', 'W/m2', surface_scalar_dims)
+        call ags_file%add_var('PARdif', 'xy AGScross of diffuse PAR', 'W/m2', surface_scalar_dims)
       end if
     end if
 
