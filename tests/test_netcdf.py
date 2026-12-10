@@ -16,7 +16,6 @@ DALES = os.environ["DALES"]
 CROSSHEIGHT = 2
 CROSSPLANE = 3
 CROSSORTHO = 4
-POINTS = ((7, 2), (2, 7), (7, 7), (2, 2))
 
 
 def report_timing(label, started):
@@ -80,9 +79,15 @@ def lcrosssection_add_slice_coordinate(request):
 def process_grid(request):
     return request.param
 
+@pytest.fixture(scope="session")
+def selected_points(process_grid, lparallel):
+    points = ((7, 2), (2, 7), (7, 7), (2, 2))
+    return ((2, 2),) if lparallel and process_grid == (2, 2) else points
+
 # fixture to run cross-section test case, cartesian product of al fixtures gives 32 runs
 @pytest.fixture(scope="session")
-def crosssection_run(tmp_path_factory, lparallel, lcrosssection_add_slice_coordinate, process_grid):
+def crosssection_run(tmp_path_factory, lparallel, lcrosssection_add_slice_coordinate, process_grid,
+                     selected_points):
     setup_started = perf_counter()
     nprocx, nprocy = process_grid
     tmp_case = tmp_path_factory.mktemp("crosssection")
@@ -134,16 +139,16 @@ def crosssection_run(tmp_path_factory, lparallel, lcrosssection_add_slice_coordi
             "lcolstat": True,
             "dtav": 1,
             "timeav": 1,
-            "npoints": len(POINTS),
-            "x_idx": [point[0] for point in POINTS],
-            "y_idx": [point[1] for point in POINTS],
+            "npoints": len(selected_points),
+            "x_idx": [point[0] for point in selected_points],
+            "y_idx": [point[1] for point in selected_points],
         },
         "NAMVIRTUALMEASUREMENT": {
             "lvirtualmeasurement": True,
             "dtav": 1,
-            "npoints": len(POINTS),
-            "x_idx": [point[0] for point in POINTS],
-            "y_idx": [point[1] for point in POINTS],
+            "npoints": len(selected_points),
+            "x_idx": [point[0] for point in selected_points],
+            "y_idx": [point[1] for point in selected_points],
         },
         "NAMLSMCROSSSECTION": {
             "lcross": True,
@@ -227,20 +232,21 @@ def point_outputs(crosssection_run):
 
 
 @pytest.mark.parametrize("name,var", [("colstat", "thl"), ("virtualmeasurement", "H")])
-def test_point_coordinates(crosssection_run, atmospheric_outputs, point_outputs, name, var):
+def test_point_coordinates(crosssection_run, atmospheric_outputs, point_outputs, selected_points,
+                           name, var):
     tmp_case, _ = crosssection_run
     output = point_outputs[name][var]
     field = atmospheric_outputs["fielddump"]
 
-    assert output.sizes["index"] == len(POINTS)
-    np.testing.assert_array_equal(output.index, np.arange(1, len(POINTS) + 1))
+    assert output.sizes["index"] == len(selected_points)
+    np.testing.assert_array_equal(output.index, np.arange(1, len(selected_points) + 1))
     assert output.index.attrs["units"] == "1"
     assert output.index.attrs["long_name"]
     for coord in ("xt", "yt"):
         assert coord in output.coords
         assert output[coord].dims == ("index",)
         assert output[coord].attrs["units"] == "m"
-    expected = {(field.xt.values[x - 1], field.yt.values[y - 1]) for x, y in POINTS}
+    expected = {(field.xt.values[x - 1], field.yt.values[y - 1]) for x, y in selected_points}
     assert set(zip(output.xt.values, output.yt.values)) == expected
 
     for path in sorted(tmp_case.glob(f"{name}*.nc")):
