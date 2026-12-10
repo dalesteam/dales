@@ -72,6 +72,8 @@ contains
 
     allocate(this%workspace(this%get_buffer_size()))
 
+    this%workspace(:) = 0
+
   end function build_transposer
 
   !> Compute the minimum size of the workspace for transposing.
@@ -139,7 +141,11 @@ contains
         do j = 1, n2
           do i = 1, n1
             ii = i + (j-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            if (k+n*n3 <= kmax) this%workspace(ii) = pz(i+1,j+1,k+n*n3)
+            if (k+n*n3 <= kmax) then
+              this%workspace(ii) = pz(i+1,j+1,k+n*n3)
+            else
+              this%workspace(ii) = 0
+            end if
           end do
         end do
       end do
@@ -261,7 +267,11 @@ contains
         do j = 1, n2
           do i = 1, n1
             ii = i + (j-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            if (i+n*n1 <= itot) this%workspace(ii) = px(i+n*n1,j,k)
+            if (i+n*n1 <= itot) then
+              this%workspace(ii) = px(i+n*n1,j,k)
+            else
+              this%workspace(ii) = 0
+            end if
           end do
         end do
       end do
@@ -385,7 +395,11 @@ contains
         do i = 1, n2
           do j = 1, n1
             ii = j + (i-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            if (j+n*n1 <= jtot) this%workspace(ii) = py(j+n*n1,k,i)
+            if (j+n*n1 <= jtot) then
+              this%workspace(ii) = py(j+n*n1,k,i)
+            else
+              this%workspace(ii) = 0
+            end if
           end do
         end do
       end do
@@ -447,7 +461,11 @@ contains
         do j = 1, n1
           do i = 1, n2
             ii = j + (i-1)*n1 + (k-1)*n1*n2 + n*n1*n2*n3
-            if (k+n*n3 <= kmax) this%workspace(ii) = pz(i,j,k+n*n3)
+            if (k+n*n3 <= kmax) then
+              this%workspace(ii) = pz(i,j,k+n*n3)
+            else
+              this%workspace(ii) = 0
+            end if
           end do
         end do
       end do
