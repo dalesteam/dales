@@ -1,29 +1,29 @@
+!> Implementation of the 2D FFT type using the FFTPACK backend.
 module modfft2d_fftpack_t
 
   use fortran_support, only: finish
-  use fftnew, only: rfftf, rfftb, rffti
-  use modfft2d_t, only: fft2d_t, FORWARD_FFT, BACKWARD_FFT
-  use modprecision, only: pois_r, int32
+  use fftnew,          only: rfftf, rfftb, rffti
+  use modfft2d_t,      only: fft2d_t, FORWARD_FFT, BACKWARD_FFT
+  use modprecision,    only: pois_r, int32
   use modmpiinterface, only: mpi_comm
-  use modtranspose, only: transposer_t
-  use modtimer, only: timer_tic, timer_toc
+  use modtranspose,    only: transposer_t
+  use modtimer,        only: timer_tic, timer_toc
 
   implicit none
 
   private
 
-  character(len=*), parameter :: modname = 'modfft_fftpack_t'
+  character(len=*), parameter :: modname = 'modfft2d_fftpack_t'
 
   public :: fft2d_fftpack_t
 
   !> Implementation of the FFT type using the FFTPACK backend.
   type, extends(fft2d_t) :: fft2d_fftpack_t
     private
-    integer :: size_x !< Size of the FFT in the x-direction.
-    integer :: size_y !< Size of the FFT in the y-direction.
-    integer :: n_fft_x
-    integer :: n_fft_y
-    integer :: nh     !< Number of halo cells.
+    integer :: size_x  !< Size of the FFT in the x-direction.
+    integer :: size_y  !< Size of the FFT in the y-direction.
+    integer :: n_fft_x !< Number of FFTs to perform in the x-direction.
+    integer :: n_fft_y !< Number of FFTs to perform in the y-direction.
 
     real(pois_r), allocatable :: work_x(:) !< Workspace for the FFT in the x-direction.
     real(pois_r), allocatable :: work_y(:) !< Workspace for the FFT in the y-direction.
@@ -31,7 +31,7 @@ module modfft2d_fftpack_t
 
     type(transposer_t) :: transposer !< Transposer engine that will transpose data between FFT's.
 
-    real(pois_r), pointer :: data(:)
+    real(pois_r), pointer :: data(:) => null() !< Pointer to the data to be transformed.
   contains
     procedure :: init => fftpack2d_init
     procedure :: exec => fftpack2d_exec
@@ -52,21 +52,16 @@ contains
   end function get_worksize
 
   !! Initialize an FFT with the FFTPACK backend.
-  !!
-  !! @param[in] direction Direction of the FFT (FORWARD_FFT or BACKWARD_FFT).
-  !! @param[in] size Size of the FFT.
-  !! @param[in] nbatch Number of FFTs to perform in a batch.
-  !! @param[in] in Input data.
   subroutine fftpack2d_init(this, grid_sizes, nh, pgrid_sizes, pgrid_idx, comm, input)
 
     class(fft2d_fftpack_t), intent(inout) :: this
 
-    integer,               intent(in) :: grid_sizes(3)
-    type(mpi_comm),        intent(in) :: comm
-    integer,               intent(in) :: nh
-    integer,               intent(in) :: pgrid_sizes(2)
-    integer,               intent(in) :: pgrid_idx(2) !< Coordinates of the process in the process grid.
-    real(pois_r), target,  intent(in) :: input(:)
+    integer,               intent(in) :: grid_sizes(3)  !< Sizes of the grid in x y and z directions.
+    type(mpi_comm),        intent(in) :: comm           !< MPI communicator for the process grid.
+    integer,               intent(in) :: nh             !< Number of halo cells.
+    integer,               intent(in) :: pgrid_sizes(2) !< Sizes of the process grid in x and y directions.
+    integer,               intent(in) :: pgrid_idx(2)   !< Coordinates of the process in the process grid.
+    real(pois_r), target,  intent(in) :: input(:)       !< Pointer to the input data.
 
     character(len=*), parameter :: routine = modname//'//fftpack_init'
 
@@ -85,8 +80,6 @@ contains
     this%n_fft_x = (grid_sizes(2) / pgrid_sizes(2)) * konx
     this%n_fft_y = iony * konx
 
-    this%nh = nh
-
     allocate(this%work_x(get_worksize(this%size_x)), &
              this%work_y(get_worksize(this%size_y)))
 
@@ -104,7 +97,7 @@ contains
 
     class(fft2d_fftpack_t), intent(inout) :: this
 
-    integer, intent(in) :: direction
+    integer, intent(in) :: direction !< Direction of the FFT (FORWARD_FFT or BACKWARD_FFT).
 
     character(len=*), parameter :: routine = modname//'//fftpack_exec'
 
