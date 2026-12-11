@@ -1943,12 +1943,12 @@ contains
 #if defined(USE_NETCDF_DEBUG_ERRORS)
       ! in collective calls, this netcdf print info function can hang....
       if (.not.NC_HAVE_PARALLEL) call print_netcdf_info(ncid)
-      if (status /= NC_ERANGE) then
+#endif
+      if (status == NC_ERANGE) then
         call warning("modstat:", trim(nf90_strerror(status)))
       else
         call finish("modstat:", trim(nf90_strerror(status)))
       end if
-#endif
     end if
 
   end subroutine nchandle_error_print
@@ -1960,7 +1960,11 @@ contains
     integer, intent(in) :: status
 
     if(status /= nf90_noerr) then
-      call finish("modstat:", trim(nf90_strerror(status)))
+      if (status == NC_ERANGE) then
+        call warning("modstat:", trim(nf90_strerror(status)))
+      else
+        call finish("modstat:", trim(nf90_strerror(status)))
+      end if
     end if
 
   end subroutine nchandle_error_noprint
