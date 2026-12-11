@@ -75,6 +75,7 @@ contains
 
   !> Calculate the virtual potential temperature.
   elemental function calc_virt_pot_temp(thl, qt, ql, exn) result(thv)
+    !$acc routine seq
     !$omp declare target
 
     real(field_r), intent(in) :: thl  !< Liquid water potential temperature [K]

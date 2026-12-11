@@ -33,6 +33,8 @@ set( dales_srcs
 	modchecksim.f90
 	modchem.f90
 	modcloudfield.f90
+	modcloudstat.f90
+	modcolstat.f90
 	modcrosssection.f90
 	modcufft.f90
 	moddatetime.f90
@@ -64,6 +66,7 @@ set( dales_srcs
 	modmsebudg.f90
 	modnamelist.f90
 	modnetcdf.f90
+	io/modnetcdf_file_t.f90
 	modnudge.f90
 	modnudgeboundary.f90
 	modopenboundary.f90
@@ -92,6 +95,7 @@ set( dales_srcs
 	modsprayingdata.f90
 	modstartup.f90
 	modstat_nc.f90
+	modstat_nc_files.f90
 	modstat_profiles.f90
 	modstattend.f90
 	modsubgrid.f90
@@ -107,6 +111,7 @@ set( dales_srcs
 	modtranspose.f90
 	moduser.f90
 	modvarbudget.f90
+	modvirtualmeasurement.f90
 	program.f90
 	rad_rndnmb.f90
 	shr_orb_mod.f90
