@@ -660,17 +660,19 @@ contains
 
     class(profiles_file_t), intent(inout) :: this
 
-    integer :: k, ivar
+    integer :: k, ivar, nlevels
+
+    nlevels = size(this%buffer, dim=1)
 
     !$acc update host(this%buffer) if(this%lgpu)
 
     call writestat_nc(this%ncid, 1, this%timeinfo, [rtimee], this%nrec, &
                       lraise=.true.)
     call writestat_nc(this%ncid, this%nvar, this%names, this%buffer, &
-                      this%nrec, dim1=size(this%buffer, dim=1))
+                      this%nrec, dim1=nlevels)
 
     !$acc parallel loop collapse(2) default(present) if(this%lgpu)
-    do k = 1, size(this%buffer, dim=1)
+    do k = 1, nlevels
       do ivar = 1, this%nvar
         this%buffer(k,ivar) = 0.0_field_r
       end do
