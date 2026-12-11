@@ -1959,6 +1959,8 @@ contains
 
     integer, intent(in) :: status
 
+    integer, parameter :: NC_ERANGE = -60
+
     if(status /= nf90_noerr) then
       if (status == NC_ERANGE) then
         call warning("modstat:", trim(nf90_strerror(status)))
