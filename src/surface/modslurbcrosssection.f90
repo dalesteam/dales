@@ -50,24 +50,24 @@ contains
     real(field_r), pointer :: dz_roof(:,:,:), dz_road(:,:,:), dz_wall(:,:,:), dz_win(:,:,:)
     real(field_r), pointer :: c_roof(:,:,:), c_road(:,:,:), c_wall(:,:,:), c_win(:,:,:), absorption_win(:,:,:)
 
-    slurb_constants_roof_file = slurb_3d_file_t(trim(output_prefix)//'slurbcross_constants_roof', nzs=nzb_roof-nzt_roof+1, lgpu=.false.)
+    slurb_constants_roof_file = slurb_3d_file_t(trim(output_prefix)//'slurbcross_const_roof', nzs=nzb_roof-nzt_roof+1, lgpu=.false.)
     call slurb_constants_roof_file%add_var('dz_roof', 'roof layer thickness', 'm', 'tttts_slurb')
     call slurb_constants_roof_file%add_var('c_roof', 'roof layer heat capacity', 'J/m^2/K', 'tttts_slurb')
 
-    slurb_constants_road_file = slurb_3d_file_t(trim(output_prefix)//'slurbcross_constants_road', nzs=nzb_road-nzt_road+1, lgpu=.false.)
+    slurb_constants_road_file = slurb_3d_file_t(trim(output_prefix)//'slurbcross_const_road', nzs=nzb_road-nzt_road+1, lgpu=.false.)
     call slurb_constants_road_file%add_var('dz_road', 'road layer thickness', 'm', 'tttts_slurb')
     call slurb_constants_road_file%add_var('c_road', 'road layer heat capacity', 'J/m^2/K', 'tttts_slurb')
 
-    slurb_constants_wall_file = slurb_3d_file_t(trim(output_prefix)//'slurbcross_constants_wall', nzs=nzb_wall-nzt_wall+1, lgpu=.false.)
+    slurb_constants_wall_file = slurb_3d_file_t(trim(output_prefix)//'slurbcross_const_wall', nzs=nzb_wall-nzt_wall+1, lgpu=.false.)
     call slurb_constants_wall_file%add_var('dz_wall', 'wall layer thickness', 'm', 'tttts_slurb')
     call slurb_constants_wall_file%add_var('c_wall', 'wall layer heat capacity', 'J/m^2/K', 'tttts_slurb')
 
-    slurb_constants_win_file = slurb_3d_file_t(trim(output_prefix)//'slurbcross_constants_win', nzs=nzb_win-nzt_win+1, lgpu=.false.)
+    slurb_constants_win_file = slurb_3d_file_t(trim(output_prefix)//'slurbcross_const_win', nzs=nzb_win-nzt_win+1, lgpu=.false.)
     call slurb_constants_win_file%add_var('dz_win', 'window layer thickness', 'm', 'tttts_slurb')
     call slurb_constants_win_file%add_var('c_win', 'window layer heat capacity', 'J/m^2/K', 'tttts_slurb')
     call slurb_constants_win_file%add_var('absorption_win', 'absorption_win', '', 'tttts_slurb')
 
-    slurb_constants_2d_file = cross_section_file_t(trim(output_prefix)//'slurbcross_constants_2d', nx=itot, ny=jtot, lgpu=.false.)
+    slurb_constants_2d_file = cross_section_file_t(trim(output_prefix)//'slurbcross_const_2d', nx=itot, ny=jtot, lgpu=.false.)
     call slurb_constants_2d_file%add_var('z_mo', 'reference height for MOST for the atmosphere', 'm', 'tt0t')
     call slurb_constants_2d_file%add_var('z_mo_can', 'canyon reference height for MOST', 'm', 'tt0t')
     call slurb_constants_2d_file%add_var('wall_hor_a_ratio', 'wall-to-horizontal area ratio', '-', 'tt0t')
@@ -141,11 +141,11 @@ contains
     t_indoor(:,:) = slurb_tile%t_indoor(2:i1,2:j1)
     t_soil(:,:) = slurb_tile%t_soil(2:i1,2:j1)
 
-    call slurb_constants_roof_file%write()
-    call slurb_constants_road_file%write()
-    call slurb_constants_wall_file%write()
-    call slurb_constants_win_file%write()
-    call slurb_constants_2d_file%write()
+    if (slurb_constants_roof_file%nrec == 0) call slurb_constants_roof_file%write()
+    if (slurb_constants_road_file%nrec == 0) call slurb_constants_road_file%write()
+    if (slurb_constants_wall_file%nrec == 0) call slurb_constants_wall_file%write()
+    if (slurb_constants_win_file%nrec == 0) call slurb_constants_win_file%write()
+    if (slurb_constants_2d_file%nrec == 0) call slurb_constants_2d_file%write()
 
     call slurb_constants_roof_file%close()
     call slurb_constants_road_file%close()
@@ -294,8 +294,7 @@ contains
                               qsws_can(:,:), qsws_external(:,:), rad_lw_net_can(:,:), rad_lw_net_urb(:,:), rad_sw_net_urb(:,:), &
                               ol_can(:,:), pt_can(:,:), rib_can(:,:), us_can(:,:), uv_abs_can(:,:), uv_eff_can(:,:), &
                               vpt_can(:,:), rah_can(:,:), rah_facade(:,:), pt1(:,:), q1(:,:), us_urb(:,:), uv_abs1(:,:), &
-                              uv_eff1(:,:), vpt1(:,:), sw_ref_denom(:,:), &
-                              wall_hor_a_ratio(:,:), z_mo(:,:)
+                              uv_eff1(:,:), vpt1(:,:), sw_ref_denom(:,:)
     real(field_r), pointer :: tt_roof(:,:,:), t_roof(:,:,:)
     real(field_r), pointer :: tt_road(:,:,:), t_road(:,:,:)
     real(field_r), pointer :: tt_wall_a(:,:,:), tt_wall_b(:,:,:), t_wall_a(:,:,:), t_wall_b(:,:,:)
