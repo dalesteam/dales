@@ -49,14 +49,14 @@ save
   logical :: ags_file_enabled = .false.
 
   real    :: dtav
-  integer(kind=longint) :: idtav,tnext
+  integer(kind=longint) :: idtav
   logical :: lAGScross = .false. !< switch for doing the AGScross (on/off)
 
 contains
 !> Initializing AGScross. Read out the namelist, initializing the variables
   subroutine initAGScross
     use modmpi,   only :myid,mpierr,comm3d, D_MPI_BCAST
-    use modglobal,only :ifnamopt,fname_options,dtmax, dtav_glob,ladaptive,dt_lim,tres,btime,checknamelisterror, output_prefix
+    use modglobal,only :ifnamopt,fname_options,dtmax, dtav_glob,ladaptive,tres,checknamelisterror, output_prefix
     use modstat_nc,only : lnetcdf
     use modsurfdata, only : lrsAgs, ksoilmax,lsplitleaf
     use modraddata,only   : irad_par,irad_rrtmg,irad_rte_rrtmgp,iradiation

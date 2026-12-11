@@ -83,7 +83,6 @@ contains
   subroutine initradfield
 
     character(len=*), parameter :: routine = modname//'/initradfield'
-    real(field_r)    :: loc
     character(len=4) :: model_level_u_dims, model_level_v_dims, model_level_w_dims, model_level_scalar_dims, surface_scalar_dims
 
     if (lradfield) then

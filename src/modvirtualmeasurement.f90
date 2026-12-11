@@ -237,8 +237,7 @@ contains
   end function most_scalar_value
 
   subroutine virtualmeasurement
-    use modfields,         only: u0, v0, thl0, qt0, ql0, exnf, exnh, presf, rhof, tmp0
-    use modslurb,          only: slurb_tile
+    use modfields,         only: u0, v0, qt0, ql0, exnf, exnh, presf, tmp0
     use modsurfdata,       only: isurf, tskin, qskin, Qnet, G0, H, LE, ustar, obl, thlflux, qtflux, z0h, z0m, ra, rs, &
                                  rsveg, rssoil, cliq, Wl
     use modraddata,        only: swd, swu, lwd, lwu
@@ -249,7 +248,7 @@ contains
     integer :: i, j, point_index, ilu
     real(field_r) :: current_obuk, current_qflux, current_qskin, current_tflux, current_tskin
     real(field_r) :: current_ustar, current_z0h, current_z0m
-    real(field_r) :: qsat_2m, qt1, qt2m_total, upcu, urban_wqt, urban_wthl, vpcv, tile_wind10m, tile_weight_sum
+    real(field_r) :: qsat_2m, qt1, qt2m_total, upcu, vpcv, tile_wind10m, tile_weight_sum
 
     real(field_r), pointer :: p_tskin, p_thlskin, p_qskin, p_qnet
     real(field_r), pointer :: p_swd, p_swu, p_lwd, p_lwu, p_swnet, p_lwnet
@@ -341,7 +340,7 @@ contains
           current_z0h = tile(ilu)%z0h(i,j)
           current_tskin = tile(ilu)%thlskin(i,j) * exnh(1)
           current_qskin = tile(ilu)%qtskin(i,j)
-          current_tflux = tile(ilu)%wthl(i,j) * exnh(1)
+          current_tflux = tile(ilu)%wthl(i,j) * exnf(1)
           current_qflux = tile(ilu)%wqt(i,j)
 
           tile_wind10m = tile_wind10m + tile(ilu)%frac(i,j) * most_wind_speed(real(current_ustar, field_r), real(current_obuk, field_r), real(current_z0m, field_r), 10.0_field_r, -999.0_field_r)

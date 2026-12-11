@@ -42,7 +42,7 @@ module modlsmcrosssection
   save
 
   real    :: dtav
-  integer(kind=longint) :: idtav, tnext
+  integer(kind=longint) :: idtav
   logical :: lcross = .false.     !< switch for doing the lsmcrosssection (on/off)
   logical :: lcrosssoil = .false. !< switch for doing vertical soil crosssection (on/off)
   integer :: crossplane = 2       !< Location of the xz lsmcrosssection
@@ -74,9 +74,9 @@ contains
 
   !> Initializing lsmcrosssection. Read out the namelist, initializing the variables
   subroutine initlsmcrosssection
-    use modmpi,     only : myid, myidy, mpierr, comm3d, D_MPI_BCAST
+    use modmpi,     only : myid, mpierr, comm3d, D_MPI_BCAST
     use modglobal,  only : ifnamopt, fname_options, dtmax, dtav_glob, ladaptive, &
-      dt_lim, tres, btime, checknamelisterror, itot, jtot, output_prefix, &
+      tres, checknamelisterror, itot, jtot, output_prefix, &
       global_to_local_coordinate, coordinate_axis_y, coordinate_axis_zs, coordinate_index_interior, yt_global, &
       crosssection_xy, crosssection_xz
     use modstat_nc, only : lnetcdf, crosssection_dimensions, lcrosssection_add_slice_coordinate

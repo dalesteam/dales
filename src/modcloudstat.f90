@@ -31,7 +31,6 @@ module modcloudstat
   real    :: dtav
 
   integer :: iqr
-  integer :: fileid
 
 contains
 
