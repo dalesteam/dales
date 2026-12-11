@@ -473,7 +473,9 @@ contains
                    n1=merge(1, 0, allocated(this%locx)), &
                    n2=merge(1, 0, allocated(this%locy)), comm=this%active_comm)
     else
-      this%is_active_rank = .true.
+      this%is_active_rank = (this%nlocal_points > 0)
+      if (.not. this%is_active_rank) return
+
       call open_nc(this%filename, this%ncid, this%nrec, nindex=this%nlocal_points, &
                    n1=merge(1, 0, allocated(this%locx)), &
                    n2=merge(1, 0, allocated(this%locy)))
@@ -522,7 +524,7 @@ contains
 
     integer :: ip, ivar, point_start
 
-    if (NC_HAVE_PARALLEL .and. .not. this%is_active_rank) return
+    if (.not. this%is_active_rank) return
 
     !$acc update host(this%buffer) if(this%lgpu)
 
@@ -785,7 +787,9 @@ contains
 
       call open_nc(this%filename, this%ncid, this%nrec, nindex=this%nprofiles, n1=this%nprofiles, n2=this%nprofiles, n3=nlevels, comm=this%active_comm)
     else
-      this%is_active_rank = .true.
+      this%is_active_rank = (this%nlocal_profiles > 0)
+      if (.not. this%is_active_rank) return
+
       call open_nc(this%filename, this%ncid, this%nrec, nindex=this%nlocal_profiles, n1=this%nlocal_profiles, n2=this%nlocal_profiles, n3=nlevels)
     end if
 
@@ -836,7 +840,7 @@ contains
 
     integer :: k, ip, ivar, profile_start
 
-    if (NC_HAVE_PARALLEL .and. .not. this%is_active_rank) return
+    if (.not. this%is_active_rank) return
 
     !$acc update host(this%buffer) if(this%lgpu)
 
