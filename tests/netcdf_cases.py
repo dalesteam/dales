@@ -73,7 +73,8 @@ def prepare_crosssection_case(tmp_case, process_grid, selected_points, lparallel
         "NAMDEPOSITION": {"ldrydep": True},
         "NAMDEPCROSSSECTION": {"ldepcrosssection": True, "dtav": 1},
         "NAMSLURB": {
-            "dtav_slurb": 1, "output_slurb_constants": True,
+            "slurb_cross_output":True,
+            "dtav": 1, "output_slurb_constants": True,
             "building_height": 5.0, "street_canyon_aspect_ratio": 1.0,
             "urban_roughness_length": 0.1, "building_indoor_temperature": 293.0,
             "deep_soil_temperature": 295.0,

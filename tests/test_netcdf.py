@@ -251,7 +251,7 @@ def test_radfield_outputs(crosssection_run):
 
 def test_cape_outputs(crosssection_run):
     tmp_case, _ = crosssection_run
-    cape = open_dales_output(str(tmp_case / "cape.nc"))
+    cape = open_dales_output(str(tmp_case / "cape*.nc"))
     expected_variables = {
         "dcape", "dscape", "dcin", "dscin", "dcintot", "capemax", "cinmax",
         "hw2cb", "hw2max", "qtcb", "thlcb", "wcb", "buoycb", "buoymax",
