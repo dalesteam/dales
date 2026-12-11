@@ -3,7 +3,7 @@ module modcloudstat
 
   use fortran_support,   only: nnml_output
   use modglobal,         only: i1, j1, kmax, dzf, zf, imax, jmax, itot, jtot, &
-                               ifnamopt, checknamelisterror, output_prefix
+                               ifnamopt, checknamelisterror, output_prefix, dtav_glob
   use modfields,         only: ql0, qt0, sv0, rhobf, ql0av, exnf, thvf, w0, thl0
   use modprecision,      only: field_r
   use modthermodynamics, only: calc_virt_pot_temp
@@ -27,8 +27,8 @@ module modcloudstat
   type(cross_section_file_t) :: ofile
   integer                    :: ofile_id
 
-  logical :: lcloudstat
-  real    :: dtav = 60
+  logical :: lcloudstat = .false.
+  real    :: dtav
 
   integer :: iqr
   integer :: fileid
@@ -43,6 +43,7 @@ contains
     integer :: ierr
 
     namelist /cloudstat/ lcloudstat, dtav
+    dtav = dtav_glob
 
     if (myid == 0) then
       open(ifnamopt, file=nml_filename, status='old', iostat=ierr)
