@@ -249,6 +249,23 @@ def test_radfield_outputs(crosssection_run):
         assert radfield["vabot"].dims == ("xt", "ym", "time")[::-1]
 
 
+def test_cape_outputs(crosssection_run):
+    tmp_case, _ = crosssection_run
+    cape = open_dales_output(str(tmp_case / "cape.nc"))
+    expected_variables = {
+        "dcape", "dscape", "dcin", "dscin", "dcintot", "capemax", "cinmax",
+        "hw2cb", "hw2max", "qtcb", "thlcb", "wcb", "buoycb", "buoymax",
+        "qlcb", "lwp", "rwp", "twp", "cldtop", "surfprec", "hmix",
+        "hinvsrf", "umix", "vmix", "thetavmix",
+    }
+
+    assert set(cape.data_vars) == expected_variables
+    assert cape.sizes["time"] >= 1
+    for variable in cape.data_vars.values():
+        assert variable.dims == ("time", "yt", "xt")
+        assert np.isfinite(variable).all().item()
+
+
 def test_agscross_output(agscross_outputs):
     ags = agscross_outputs["ags"]
     surface = agscross_outputs["surface"]

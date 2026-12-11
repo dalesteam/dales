@@ -52,6 +52,7 @@ def prepare_crosssection_case(tmp_case, process_grid, selected_points, lparallel
             "lxy": True, "lxz": True, "lyz": True,
         },
         "NAMFIELDDUMP": {"lfielddump": True, "dtav": 1},
+        "NAMCAPE": {"lcape": True, "dtav": 1},
         "NAMCOLSTAT": {
             "lcolstat": True, "dtav": 1, "timeav": 1,
             "npoints": len(selected_points),
