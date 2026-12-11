@@ -197,8 +197,8 @@ contains
       if (ltntrs) call ofile%add_var('tntrs', 'tendency of air temperature due to shortwave radiative heating', 'K/s', 'tttt')
       if (ltntrl) call ofile%add_var('tntrl', 'tendency of air temperature due to longwave radiative heating', 'K/s', 'tttt')
       if (le12) call ofile%add_var('e12', 'square root of turbulent kinetic energy', 'm/s', 'tttt')
-      if (lekh) call ofile%add_var('ekh', 'diffusion coefficient for heat and moisture', 'm2/s', 'tttt')
-      if (lekm) call ofile%add_var('ekm', 'diffusion coefficient for momentum', 'm2/s', 'tttt')
+      if (lekh) call ofile%add_var('ekh', 'diffusion coefficient for heat and moisture', 'm^2/s', 'tttt')
+      if (lekm) call ofile%add_var('ekm', 'diffusion coefficient for momentum', 'm^2/s', 'tttt')
 
       do n = 1, nsv
         if (lsv(n)) then
