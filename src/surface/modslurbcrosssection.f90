@@ -156,7 +156,7 @@ contains
 
   subroutine initslurbcrosssection
     use modglobal,    only : itot, jtot, output_prefix
-    use modslurbdata, only : enable_slurb, dtav_slurb, output_slurb_bc, output_slurb_constants, slurb_cross_output, &
+    use modslurbdata, only : enable_slurb, dtav, output_slurb_bc, output_slurb_constants, slurb_cross_output, &
                              slurb_cross_output_roof, slurb_cross_output_road, slurb_cross_output_wall_win, &
                              slurb_cross_output_tendencies, slurb_cross_output_radiation, &
                              nzt_roof, nzb_roof, nzt_road, nzb_road, nzt_wall, nzb_wall, nzt_win, nzb_win
@@ -172,7 +172,7 @@ contains
     end if
 
     slurb_urb_file = cross_section_file_t(trim(output_prefix)//'slurbcross_urb', nx=itot, ny=jtot, lgpu=.false.)
-    call add_output_file(slurb_urb_file, dtav_slurb, slurb_urb_file_id)
+    call add_output_file(slurb_urb_file, dtav, slurb_urb_file_id)
     slurb_urb_enabled = .true.
 
     call slurb_urb_file%add_var('albedo_urb', 'effective urban albedo', '-', 'tt0t')
@@ -239,7 +239,7 @@ contains
 
     if (slurb_cross_output_roof) then
       slurb_roof_file = slurb_3d_file_t(trim(output_prefix)//'slurbcross_roof', nzs=nzb_roof-nzt_roof+1, lgpu=.false.)
-      call add_output_file(slurb_roof_file, dtav_slurb, slurb_roof_file_id)
+      call add_output_file(slurb_roof_file, dtav, slurb_roof_file_id)
       slurb_roof_enabled = .true.
       call slurb_roof_file%add_var('t_roof', 'temperature roof', 'K', 'tttts_slurb')
       if (slurb_cross_output_tendencies) call slurb_roof_file%add_var('tt_roof', 'tendency roof', 'K/s', 'tttts_slurb')
@@ -247,7 +247,7 @@ contains
 
     if (slurb_cross_output_road) then
       slurb_road_file = slurb_3d_file_t(trim(output_prefix)//'slurbcross_road', nzs=nzb_road-nzt_road+1, lgpu=.false.)
-      call add_output_file(slurb_road_file, dtav_slurb, slurb_road_file_id)
+      call add_output_file(slurb_road_file, dtav, slurb_road_file_id)
       slurb_road_enabled = .true.
       call slurb_road_file%add_var('t_road', 'temperature road', 'K', 'tttts_slurb')
       if (slurb_cross_output_tendencies) call slurb_road_file%add_var('tt_road', 'tendency road', 'K/s', 'tttts_slurb')
@@ -255,7 +255,7 @@ contains
 
     if (slurb_cross_output_wall_win) then
       slurb_wall_file = slurb_3d_file_t(trim(output_prefix)//'slurbcross_wall', nzs=nzb_wall-nzt_wall+1, lgpu=.false.)
-      call add_output_file(slurb_wall_file, dtav_slurb, slurb_wall_file_id)
+      call add_output_file(slurb_wall_file, dtav, slurb_wall_file_id)
       slurb_wall_enabled = .true.
       call slurb_wall_file%add_var('t_wall_a', 'temperature wall a', 'K', 'tttts_slurb')
       call slurb_wall_file%add_var('t_wall_b', 'temperature wall b', 'K', 'tttts_slurb')
@@ -265,7 +265,7 @@ contains
       end if
 
       slurb_win_file = slurb_3d_file_t(trim(output_prefix)//'slurbcross_win', nzs=nzb_win-nzt_win+1, lgpu=.false.)
-      call add_output_file(slurb_win_file, dtav_slurb, slurb_win_file_id)
+      call add_output_file(slurb_win_file, dtav, slurb_win_file_id)
       slurb_win_enabled = .true.
       call slurb_win_file%add_var('t_win_a', 'temperature win a', 'K', 'tttts_slurb')
       call slurb_win_file%add_var('t_win_b', 'temperature win b', 'K', 'tttts_slurb')

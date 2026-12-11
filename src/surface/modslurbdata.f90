@@ -366,10 +366,10 @@ module modslurbdata
     logical :: calc_t_2m = .true.
     logical :: calc_t_c = .true.
     logical :: calc_t_h = .true.
-    real    :: dtav_slurb = -1.0_field_r
+    real    :: dtav = -1.0_field_r
     logical :: output_slurb_bc = .false.
     logical :: output_slurb_constants = .false.
-    logical :: slurb_cross_output = .true.
+    logical :: slurb_cross_output = .false.
     logical :: slurb_cross_output_roof = .true.
     logical :: slurb_cross_output_road = .true.
     logical :: slurb_cross_output_wall_win = .true.
