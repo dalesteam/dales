@@ -233,7 +233,6 @@ contains
           call warning(routine, 'Parallel NetCDF with compression (deflate > 0) can fail with HDF5 collective chunk writes on some stacks! Also, performance can be degraded.')
         end if
       end if
-      call warning(routine, 'Warm starts do not work with parallel I/O yet.')
     else
       NC_HAVE_PARALLEL = .false.
     end if
