@@ -371,6 +371,8 @@ contains
     integer :: i, k
     real(field_r), pointer :: tsoil_ptr(:,:), phiw_ptr(:,:)
 
+    if (.not. (lnetcdf .and. soil_xz_enabled)) return
+
     if (.not. is_sampling_timestep(soil_xz_file_id)) return
 
     if (crossplane_local < 2 .or. crossplane_local > j1) return
@@ -382,8 +384,6 @@ contains
     open(ifoutput,file='movv_phiw.'//cexpnr,position='append',action='write')
     write(ifoutput,'(es12.5)') ((phiw(i,crossplane_local,k),i=2,i1),k=1,ksoilmax)
     close(ifoutput)
-
-    if (.not. (lnetcdf .and. soil_xz_enabled)) return
 
     call soil_xz_file%get_pointer('tsoil', tsoil_ptr)
     call soil_xz_file%get_pointer('phiw', phiw_ptr)
@@ -403,6 +403,8 @@ contains
     integer :: i, j
     real(field_r), pointer :: tsoil_ptr(:,:), phiw_ptr(:,:)
 
+    if (.not. (lnetcdf .and. soil_xy_enabled)) return
+
     if (.not. is_sampling_timestep(soil_xy_file_id)) return
 
     write(cheight,'(i4.4)') crossheight
@@ -413,8 +415,6 @@ contains
     open(ifoutput,file='movh_phiw.'//cexpnr,position='append',action='write')
     write(ifoutput,'(es12.5)') ((phiw(i,j,crossheight),i=2,i1),j=2,j1)
     close(ifoutput)
-
-    if (.not. (lnetcdf .and. soil_xy_enabled)) return
 
     call soil_xy_file%get_pointer('tsoil', tsoil_ptr)
     call soil_xy_file%get_pointer('phiw', phiw_ptr)
