@@ -289,6 +289,24 @@ save
       real(field_r), allocatable :: delta(:)        !<  (dx*dy*dz)**(1/3)
       real(field_r), allocatable :: deltai(:)       !<  (dx*dy*dz)**(-1/3)  or dzf**-1 for anisotropic diffusion
 
+      ! Local horizontal coordinates include both edge ghost positions.
+      real(field_r), allocatable :: xt_local(:), xm_local(:)
+      real(field_r), allocatable :: yt_local(:), ym_local(:)
+      ! Global coordinates use the output grid's 1-based x/y dimensions.
+      real(field_r), allocatable :: xt_global(:), xm_global(:)
+      real(field_r), allocatable :: yt_global(:), ym_global(:)
+      ! Coordinate axis and cross-section constants, used by helpers
+      integer, parameter :: coordinate_axis_x = 1
+      integer, parameter :: coordinate_axis_y = 2
+      integer, parameter :: coordinate_axis_z = 3
+      integer, parameter :: coordinate_axis_zs = 4
+      integer, parameter :: coordinate_index_interior = 0
+      integer, parameter :: coordinate_index_ghost = 1
+      integer, parameter :: coordinate_index_nonlocal = 2
+      integer, parameter :: crosssection_xy = 1
+      integer, parameter :: crosssection_xz = 2
+      integer, parameter :: crosssection_yz = 3
+
       logical :: leq      = .true.  !<  switch for (non)-equidistant mode.
       logical :: lmomsubs = .false.  !<  switch to apply subsidence on the momentum or not
       logical :: ldrydep = .false.         !< On/Off switch dry deposition
@@ -298,6 +316,70 @@ save
       ! We are running with a debugger
       logical :: ldebug = .false.
 contains
+
+  !> Convert a global horizontal cell index to a local array index.
+  !! classification is 0 for an interior cell, 1 for a ghost cell, and 2 otherwise.
+  integer function global_to_local_coordinate(global_index, axis, classification) result(local_index)
+    use modmpi, only : myidx, myidy
+    implicit none
+
+    integer, intent(in) :: global_index, axis
+    integer, intent(out) :: classification
+
+    integer :: rank_offset, interior_end, ghost_end
+
+    select case (axis)
+    case (coordinate_axis_x)
+      rank_offset = myidx * imax
+      interior_end = i1
+      ghost_end = i2
+    case (coordinate_axis_y)
+      rank_offset = myidy * jmax
+      interior_end = j1
+      ghost_end = j2
+    case default
+      local_index = 0
+      classification = coordinate_index_nonlocal
+      return
+    end select
+
+    local_index = global_index - rank_offset + 1
+    if (local_index >= 2 .and. local_index <= interior_end) then
+      classification = coordinate_index_interior
+    else if (local_index == 1 .or. local_index == ghost_end) then
+      classification = coordinate_index_ghost
+    else
+      classification = coordinate_index_nonlocal
+    end if
+  end function global_to_local_coordinate
+
+  subroutine init_coordinate_arrays
+    use modmpi, only : myidx, myidy
+    implicit none
+
+    integer :: i
+
+    allocate(xt_local(i2), xm_local(i2), yt_local(j2), ym_local(j2))
+    allocate(xt_global(itot), xm_global(itot), yt_global(jtot), ym_global(jtot))
+
+    do i = 1, i2
+      xt_local(i) = x0 + dx * (real(myidx * imax + i - 1, kind=field_r) - 0.5_field_r)
+      xm_local(i) = x0 + dx * real(myidx * imax + i - 2, kind=field_r)
+    end do
+    do i = 1, j2
+      yt_local(i) = y0 + dy * (real(myidy * jmax + i - 1, kind=field_r) - 0.5_field_r)
+      ym_local(i) = y0 + dy * real(myidy * jmax + i - 2, kind=field_r)
+    end do
+    do i = 1, itot
+      xt_global(i) = x0 + dx * (real(i, kind=field_r) - 0.5_field_r)
+      xm_global(i) = x0 + dx * real(i - 1, kind=field_r)
+    end do
+    do i = 1, jtot
+      yt_global(i) = y0 + dy * (real(i, kind=field_r) - 0.5_field_r)
+      ym_global(i) = y0 + dy * real(i - 1, kind=field_r)
+    end do
+
+  end subroutine init_coordinate_arrays
 
 !> Initialize global settings.
 !!
@@ -450,6 +532,8 @@ contains
     end do
     zf(k1)  = zf(kmax)+ 2.0*(zh(k1)-zf(kmax))
 
+    call init_coordinate_arrays
+
 
     do  k=1,kmax
       dzf(k) = zh(k+1) - zh(k)
@@ -532,6 +616,8 @@ contains
 !$omp target exit data map(delete:dzf,dzh,zh,zf,delta,deltai)
 
     deallocate(dzf,dzh,dzfi,dzhi,zh,zf,delta,deltai)
+    deallocate(xt_local,xm_local,yt_local,ym_local)
+    deallocate(xt_global,xm_global,yt_global,ym_global)
   end subroutine exitglobal
 
 FUNCTION LACZ_GAMMA(X) RESULT(fn_val)

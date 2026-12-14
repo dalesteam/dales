@@ -1521,7 +1521,7 @@ contains
           write(ifoutput) ((tile(ilu)%obuk(i,j), i=1,i2), j=1,j2)
         end do
 
-        write(ifoutput)  timee
+
 
         if (enable_slurb) then
           write(ifoutput) ((slurb_tile%t_can_0(i,j), i=1,i2), j=1,j2)
@@ -1548,7 +1548,7 @@ contains
             write(ifoutput) ((slurb_tile%m_liq_road_m(i,j), i=1,i2), j=1,j2)
           end if
         end if
-
+        write(ifoutput)  timee
         close (ifoutput)
         linkname = name
         linkname(6:13) = "_latest_"
