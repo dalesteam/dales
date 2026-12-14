@@ -56,7 +56,7 @@ contains
 !> Initializing AGScross. Read out the namelist, initializing the variables
   subroutine initAGScross
     use modmpi,   only :myid,mpierr,comm3d, D_MPI_BCAST
-    use modglobal,only :ifnamopt,fname_options,dtmax, dtav_glob,ladaptive,tres,checknamelisterror, output_prefix
+    use modglobal,only :ifnamopt,fname_options,dtmax, dtav_glob,ladaptive,tres,checknamelisterror
     use modstat_nc,only : lnetcdf
     use modsurfdata, only : lrsAgs, ksoilmax,lsplitleaf
     use modraddata,only   : irad_par,irad_rrtmg,irad_rte_rrtmgp,iradiation
@@ -97,7 +97,7 @@ contains
     end if
     if (ksoilmax /= 4) call finish(routine, 'ksoilmax is not equal to 4... this can give problems with AGScross.f90... update this file as well')
 
-    ags_file = cross_section_file_t(trim(output_prefix)//'crossAGS', nx=itot, ny=jtot, lgpu=.false.)
+    ags_file = cross_section_file_t('crossAGS', nx=itot, ny=jtot, lgpu=.false.)
     call crosssection_dimensions(crosssection_xy, scalar_dims=surface_scalar_dims)
     call add_output_file(ags_file, dtav, ags_file_id)
     ags_file_enabled = .true.

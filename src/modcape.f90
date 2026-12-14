@@ -48,8 +48,7 @@ contains
 !> Initializing cape crossections. Read out the namelist, initializing the variables
   subroutine initcape
     use modmpi,   only :myid,mpierr,comm3d,D_MPI_BCAST
-    use modglobal,only :ifnamopt,fname_options,dtav_glob,checknamelisterror,&
-                        output_prefix
+    use modglobal,only :ifnamopt,fname_options,dtav_glob,checknamelisterror
     use modstat_nc,only : lnetcdf,open_nc, define_nc, redefine_nc,ncinfo,nctiminfo,writestat_dims_nc
     use fortran_support, only: nnml_output
    implicit none
@@ -75,7 +74,7 @@ contains
 
     if (lnetcdf) then
 
-      ofile = cross_section_file_t(trim(output_prefix)//'cape.nc', nx=itot, ny=jtot, &
+      ofile = cross_section_file_t('cape.nc', nx=itot, ny=jtot, &
                                    lgpu=.false.)
 
       call add_output_file(ofile, dtav, ofile_id)

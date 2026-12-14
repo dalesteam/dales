@@ -3,7 +3,7 @@ module modnetcdf_file_t
 
   use fortran_support, only: finish
   use mpi_f08,         only: MPI_Comm_split, MPI_Comm_free
-  use modglobal,       only: imax, jmax, kmax, itot, jtot, rtimee, cexpnr, &
+  use modglobal,       only: imax, jmax, kmax, itot, jtot, rtimee, cexpnr, output_prefix, &
                              coordinate_axis_x, coordinate_axis_y, coordinate_axis_z, coordinate_axis_zs
   use modmpi,          only: comm3d, myid, myidx, myidy, cmyid, nprocx, nprocy, mpierr, &
                              mpi_comm, commrow, commcol
@@ -440,7 +440,7 @@ contains
     if (NC_HAVE_PARALLEL) then
       call this%set_filename(filename)
     else
-      call this%set_filename(filename, suffix=cmyid)
+      call this%set_filename(trim(output_prefix)//filename, suffix=cmyid)
     end if
 
   end function multi_timeseries_file_init
@@ -748,7 +748,7 @@ contains
     if (NC_HAVE_PARALLEL) then
       call this%set_filename(filename)
     else
-      call this%set_filename(filename, suffix=cmyid)
+      call this%set_filename(trim(output_prefix)//filename, suffix=cmyid)
     end if
 
   end function multi_profile_file_init
@@ -1004,7 +1004,7 @@ contains
       end if
 
       ! Every rank writes to its own file, distinguish with cmyid
-      call this%set_filename(filename, suffix=cmyid)
+      call this%set_filename(trim(output_prefix)//filename, suffix=cmyid)
     end if
 
   end function cross_section_file_init
@@ -1270,7 +1270,7 @@ contains
       this%x_start = myidx * (imax / this%ncoarse) + 1
       this%y_start = myidy * (jmax / this%ncoarse) + 1
     else
-      call this%set_filename(filename, suffix=cmyid)
+      call this%set_filename(trim(output_prefix)//filename, suffix=cmyid)
       this%nx = imax
       this%ny = jmax
       this%x_start = 1
@@ -1416,7 +1416,7 @@ contains
       this%x_start = myidx * (imax / this%ncoarse) + 1
       this%y_start = myidy * (jmax / this%ncoarse) + 1
     else
-      call this%set_filename(filename, suffix=cmyid)
+      call this%set_filename(trim(output_prefix)//filename, suffix=cmyid)
       this%nx = imax
       this%ny = jmax
       this%x_start = 1

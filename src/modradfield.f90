@@ -22,7 +22,7 @@ module modradfield
   use modfields,         only: rhof, qt0, ql0, tmp0, u0, v0, presf
   use modglobal,         only: itot, jtot, i1, j1, kmax, zf, dzf, ifnamopt, &
                                dtav_glob, timeav_glob, cu, cv, tup, tdn, cp, &
-                               rlv, checknamelisterror, output_prefix, crosssection_xy, coordinate_axis_z
+                               rlv, checknamelisterror, crosssection_xy, coordinate_axis_z
   use modmpi,            only: D_MPI_BCAST, commwrld, myid
   use modnetcdf_file_t,  only: cross_section_file_t
   use modprecision,      only: field_r
@@ -100,7 +100,7 @@ contains
                                    model_level_scalar_dims, &
                                    add_slice_coordinate=lcrosssection_add_slice_coordinate)
       call crosssection_dimensions(crosssection_xy, scalar_dims=surface_scalar_dims)
-      ofile = cross_section_file_t(trim(output_prefix)//'radfield', nx=itot, ny=jtot, loc=zf(1), slice_axis=coordinate_axis_z)
+      ofile = cross_section_file_t('radfield', nx=itot, ny=jtot, loc=zf(1), slice_axis=coordinate_axis_z)
       call add_output_file(ofile, dtav, ofile_id, dt_write=timeav)
 
       call ofile%add_var('hfls','surface upward latent heat flux','W/m2',surface_scalar_dims)

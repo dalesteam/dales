@@ -33,7 +33,7 @@ module modfielddump
                                rhof, exnf, thv0h, thvh, presf
   use modglobal,         only: j1, i1, kmax, dzf, cp, tdn, tup, nsv, &
                                ifnamopt, fname_options, checknamelisterror, &
-                               output_prefix, dtav_glob
+                               dtav_glob
   use modraddata,        only: lwu, lwd, swu, swd
   use modsubgriddata,    only: ekh0 => ekh, ekm0 => ekm
   use modtracers,        only: get_tracer_index, tracer_prop
@@ -174,7 +174,7 @@ contains
         lpli = .false.
       end if
 
-      ofile = field_dump_file_t(trim(output_prefix)//'fielddump.nc', nz=kmax, ncoarse=ncoarse, &
+      ofile = field_dump_file_t('fielddump.nc', nz=kmax, ncoarse=ncoarse, &
                                 klo=klow, khi=khigh, lgpu=.true.)
 
       call add_output_file(ofile, dtav, ofile_id)

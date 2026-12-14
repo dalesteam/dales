@@ -76,7 +76,7 @@ contains
   subroutine initlsmcrosssection
     use modmpi,     only : myid, mpierr, comm3d, D_MPI_BCAST
     use modglobal,  only : ifnamopt, fname_options, dtmax, dtav_glob, ladaptive, &
-      tres, checknamelisterror, itot, jtot, output_prefix, &
+      tres, checknamelisterror, itot, jtot, &
       global_to_local_coordinate, coordinate_axis_y, coordinate_axis_zs, coordinate_index_interior, yt_global, &
       crosssection_xy, crosssection_xz
     use modstat_nc, only : lnetcdf, crosssection_dimensions, lcrosssection_add_slice_coordinate
@@ -179,7 +179,7 @@ contains
                    add_slice_coordinate=lcrosssection_add_slice_coordinate)
         write(cloc, '(i4.4)') crossplane_global
         loc = yt_global(crossplane_global)
-        soil_xz_file = cross_section_file_t(trim(output_prefix)//'lsmcrossxz.'//cloc, nx=itot, nzs=ksoilmax, &
+        soil_xz_file = cross_section_file_t('lsmcrossxz.'//cloc, nx=itot, nzs=ksoilmax, &
                     loc=loc, lgpu=.false., slice_axis=coordinate_axis_y)
         call soil_xz_file%add_var('tsoil', 'xz crosssection of the Soil temperature', 'K', scalar_dims)
         call soil_xz_file%add_var('phiw', 'xz crosssection of the Soil moisture', 'm3/m3', scalar_dims)
@@ -193,7 +193,7 @@ contains
       else
         loc = z_soil(crossheight)
       end if
-      soil_xy_file = cross_section_file_t(trim(output_prefix)//'lsmcrossxy.'//cheight, nx=itot, ny=jtot, &
+      soil_xy_file = cross_section_file_t('lsmcrossxy.'//cheight, nx=itot, ny=jtot, &
                   loc=loc, lgpu=.false., slice_axis=coordinate_axis_zs)
       call crosssection_dimensions(crosssection_xy, scalar_dims=scalar_dims, soil=.true., &
                    add_slice_coordinate=lcrosssection_add_slice_coordinate)
@@ -205,7 +205,7 @@ contains
 
     if (lcross.and.lnetcdf) then
       call crosssection_dimensions(crosssection_xy, scalar_dims=surface_scalar_dims)
-      surf_file = cross_section_file_t(trim(output_prefix)//'surfcross', nx=itot, ny=jtot, lgpu=.false.)
+      surf_file = cross_section_file_t('surfcross', nx=itot, ny=jtot, lgpu=.false.)
       surf_enabled = .true.
       call add_output_file(surf_file, dtav, surf_file_id)
 

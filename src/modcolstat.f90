@@ -5,7 +5,7 @@ module modcolstat
   use modglobal,         only: ifnamopt, fname_options, checknamelisterror, &
                                kmax,k1, itot, jtot, &
                                dtav_glob, timeav_glob, &
-                               cp, rlv, rd, rv, dzf, dzh, dzhi, dxi, dyi, cu, cv, eps1, nsv, tdn, tup, output_prefix, &
+                               cp, rlv, rd, rv, dzf, dzh, dzhi, dxi, dyi, cu, cv, eps1, nsv, tdn, tup, &
                                xt_local, yt_local, &
                                global_to_local_coordinate, coordinate_axis_x, coordinate_axis_y, coordinate_index_interior
   use modstat_nc,        only: get_grid_dimension_codes
@@ -171,7 +171,7 @@ contains
     call D_MPI_ALLREDUCE(locx_all, npoints, MPI_SUM, comm3d, mpierr)
     call D_MPI_ALLREDUCE(locy_all, npoints, MPI_SUM, comm3d, mpierr)
 
-    ofile = multi_profile_file_t(trim(output_prefix)//'colstat', npoints, nz=kmax, lgpu=.false., &
+    ofile = multi_profile_file_t('colstat', npoints, nz=kmax, lgpu=.false., &
                                 locx=locx_all, locy=locy_all, profile_ids=global_index)
     call add_output_file(ofile, dtav, ofile_id, dt_write=timeav)
 
