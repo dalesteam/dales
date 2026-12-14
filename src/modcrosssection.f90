@@ -154,9 +154,10 @@ contains
 
     ! XY cross sections
 
-    allocate(xy_files(nxy), xy_file_ids(nxy))
+    if (lxy) then
+      allocate(xy_files(nxy), xy_file_ids(nxy))
 
-    ifile = 0
+      ifile = 0
     do k = 1, size(crossheight)
       if (crossheight(k) > 0 .and. crossheight(k) <= kmax) then
         ifile = ifile + 1
@@ -184,15 +185,16 @@ contains
         call xy_files(ifile)%add_var(trim(tracer_prop(n)%tracname), &
                                      trim(tracer_prop(n)%traclong), trim(tracer_prop(n)%unit), scalar_dims)
       end do
-      call xy_files(ifile)%add_var('buoy', 'xy crosssection of the buoyancy',                           'K',       scalar_dims)
-      call xy_files(ifile)%add_var('e120', 'xy crosssection of the sqrt(turbulent kinetic energy',      'm^2/s^2', scalar_dims)
-    end do
+        call xy_files(ifile)%add_var('buoy', 'xy crosssection of the buoyancy',                           'K',       scalar_dims)
+        call xy_files(ifile)%add_var('e120', 'xy crosssection of the sqrt(turbulent kinetic energy',      'm^2/s^2', scalar_dims)
+      end do
+    end if
 
     ! XZ cross sections
+    if (lxz) then
+      allocate(xz_files(nxz), xz_file_ids(nxz), crossplane_local(nxz))
 
-    allocate(xz_files(nxz), xz_file_ids(nxz), crossplane_local(nxz))
-
-    ifile = 0
+      ifile = 0
     do k = 1, size(crossplane)
       if (crossplane_class(k) == coordinate_index_interior) then
         ifile = ifile + 1
@@ -219,15 +221,15 @@ contains
         call xz_files(ifile)%add_var(trim(tracer_prop(n)%tracname), &
                                      trim(tracer_prop(n)%traclong), trim(tracer_prop(n)%unit), scalar_dims)
       end do
-      call xz_files(ifile)%add_var('buoy', 'xz crosssection of the buoyancy',                           'K',       scalar_dims)
-      call xz_files(ifile)%add_var('e120', 'xz crosssection of the sqrt(turbulent kinetic energy',      'm^2/s^2', scalar_dims)
-    end do
-
+        call xz_files(ifile)%add_var('buoy', 'xz crosssection of the buoyancy',                           'K',       scalar_dims)
+        call xz_files(ifile)%add_var('e120', 'xz crosssection of the sqrt(turbulent kinetic energy',      'm^2/s^2', scalar_dims)
+      end do
+    end if
     ! YZ cross sections
+    if (lyz) then
+      allocate(yz_files(nyz), yz_file_ids(nyz), crossortho_local(nyz))
 
-    allocate(yz_files(nyz), yz_file_ids(nyz), crossortho_local(nyz))
-
-    ifile = 0
+      ifile = 0
     do k = 1, size(crossortho)
       if (crossortho_class(k) == coordinate_index_interior) then
         ifile = ifile + 1
@@ -254,9 +256,10 @@ contains
         call yz_files(ifile)%add_var(trim(tracer_prop(n)%tracname), &
                                      trim(tracer_prop(n)%traclong), trim(tracer_prop(n)%unit), scalar_dims)
       end do
-      call yz_files(ifile)%add_var('buoy', 'yz crosssection of the buoyancy',                           'K',       scalar_dims)
-      call yz_files(ifile)%add_var('e120', 'yz crosssection of the sqrt(turbulent kinetic energy',      'm^2/s^2', scalar_dims)
-    end do
+        call yz_files(ifile)%add_var('buoy', 'yz crosssection of the buoyancy',                           'K',       scalar_dims)
+        call yz_files(ifile)%add_var('e120', 'yz crosssection of the sqrt(turbulent kinetic energy',      'm^2/s^2', scalar_dims)
+      end do
+    end if
 
   end subroutine initcrosssection
 
