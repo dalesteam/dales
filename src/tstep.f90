@@ -63,8 +63,11 @@ function calc_next_time_from_interval(interval) result(next_time)
 
   origin = 0
   if (.not. l_dtav_since_cold_start) origin = btime
-  if (interval <= 0) then
+  if (interval < 0) then
     next_time = huge(next_time)
+    return
+  else if (interval == 0) then
+    next_time = timee
     return
   end if
 
