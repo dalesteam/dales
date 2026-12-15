@@ -5,7 +5,8 @@ module modfft2d_fftw_t
 #ifdef USE_FFTW
   use modfftw_interface,           only: fftw_plan_many_r2r_if, fftw_execute_r2r_if, &
                                          fftw_destroy_plan, fftwf_destroy_plan, C_FFTW_R2R_KIND, &
-                                         FFTW_R2HC, FFTW_HC2R, FFTW_MEASURE
+                                         FFTW_R2HC, FFTW_HC2R, FFTW_MEASURE, FFTW_REDFT10, &
+                                         FFTW_REDFT01
 #endif
   use modfft2d_t,                  only: fft2d_t, FORWARD_FFT, BACKWARD_FFT
   use modmpiinterface,             only: mpi_comm
@@ -51,13 +52,14 @@ module modfft2d_fftw_t
 contains
 
   !> Initialize a 2D FFT with the FFTW backend.
-  subroutine fftw2d_init(this, grid_sizes, nh, pgrid_sizes, pgrid_idx, comm, input)
+  subroutine fftw2d_init(this, grid_sizes, nh, lperiodic, pgrid_sizes, pgrid_idx, comm, input)
 
     class(fft2d_fftw_t), intent(inout) :: this
 
     integer,               intent(in) :: grid_sizes(3)  !< Sizes of the grid in x y and z directions.
     type(mpi_comm),        intent(in) :: comm           !< MPI communicator for the process grid.
     integer,               intent(in) :: nh             !< Number of halo cells.
+    logical,               intent(in) :: lperiodic(5)   !< Periodicity of the grid in each direction.
     integer,               intent(in) :: pgrid_sizes(2) !< Sizes of the process grid in x and y directions.
     integer,               intent(in) :: pgrid_idx(2)   !< Coordinates of the process in the process grid.
     real(pois_r), target,  intent(in) :: input(:)       !< Pointer to the input data.
@@ -90,10 +92,21 @@ contains
     this%data => input
 
     ! x-pencils: data(itot, jmax, konx); y-pencils: data(jtot, konx, iony)
-    this%plan_x_fwd = make_plan(this%data, this%size_x, jmax * konx, FFTW_R2HC)
-    this%plan_x_bwd = make_plan(this%data, this%size_x, jmax * konx, FFTW_HC2R)
-    this%plan_y_fwd = make_plan(this%data, this%size_y, konx * iony, FFTW_R2HC)
-    this%plan_y_bwd = make_plan(this%data, this%size_y, konx * iony, FFTW_HC2R)
+    if (lperiodic(1)) then
+      this%plan_x_fwd = make_plan(this%data, this%size_x, jmax * konx, FFTW_REDFT10)
+      this%plan_x_bwd = make_plan(this%data, this%size_x, jmax * konx, FFTW_REDFT01)
+    else
+      this%plan_x_fwd = make_plan(this%data, this%size_x, jmax * konx, FFTW_R2HC)
+      this%plan_x_bwd = make_plan(this%data, this%size_x, jmax * konx, FFTW_HC2R)
+    end if
+
+    if (lperiodic(3)) then
+      this%plan_y_fwd = make_plan(this%data, this%size_y, konx * iony, FFTW_REDFT10)
+      this%plan_y_bwd = make_plan(this%data, this%size_y, konx * iony, FFTW_REDFT01)
+    else
+      this%plan_y_fwd = make_plan(this%data, this%size_y, konx * iony, FFTW_R2HC)
+      this%plan_y_bwd = make_plan(this%data, this%size_y, konx * iony, FFTW_HC2R)
+    end if
 
     if (.not. (c_associated(this%plan_x_fwd) .and. c_associated(this%plan_x_bwd) .and. &
                c_associated(this%plan_y_fwd) .and. c_associated(this%plan_y_bwd))) then

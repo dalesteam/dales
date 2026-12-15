@@ -52,13 +52,14 @@ contains
   end function get_worksize
 
   !! Initialize an FFT with the FFTPACK backend.
-  subroutine fftpack2d_init(this, grid_sizes, nh, pgrid_sizes, pgrid_idx, comm, input)
+  subroutine fftpack2d_init(this, grid_sizes, nh, lperiodic, pgrid_sizes, pgrid_idx, comm, input)
 
     class(fft2d_fftpack_t), intent(inout) :: this
 
     integer,               intent(in) :: grid_sizes(3)  !< Sizes of the grid in x y and z directions.
     type(mpi_comm),        intent(in) :: comm           !< MPI communicator for the process grid.
     integer,               intent(in) :: nh             !< Number of halo cells.
+    logical,               intent(in) :: lperiodic(5)   !< Periodicity of the grid in each direction.
     integer,               intent(in) :: pgrid_sizes(2) !< Sizes of the process grid in x and y directions.
     integer,               intent(in) :: pgrid_idx(2)   !< Coordinates of the process in the process grid.
     real(pois_r), target,  intent(in) :: input(:)       !< Pointer to the input data.
@@ -66,6 +67,10 @@ contains
     character(len=*), parameter :: routine = modname//'//fftpack_init'
 
     integer :: iony, jonx, konx
+
+    if (.not. any(lperiodic)) then
+      call finish(routine, 'non-periodic boundary conditions are not supported with FFTPACK. Change solver_id')
+    end if
 
     this%size_x = grid_sizes(1)
     this%size_y = grid_sizes(2)

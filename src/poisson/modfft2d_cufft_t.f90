@@ -54,12 +54,13 @@ contains
   !> Initialize a 2D FFT with the cuFFT backend.
   !!
   !! The input array is assumed to be allocated on the GPU already.
-  subroutine cufft2d_init(this, grid_sizes, nh, pgrid_sizes, pgrid_idx, comm, input)
+  subroutine cufft2d_init(this, grid_sizes, nh, lperiodic, pgrid_sizes, pgrid_idx, comm, input)
 
     class(fft2d_cufft_t), intent(inout) :: this
 
     integer,              intent(in) :: grid_sizes(3)
     integer,              intent(in) :: nh
+    logical,              intent(in) :: lperiodic(5)
     integer,              intent(in) :: pgrid_sizes(2)
     integer,              intent(in) :: pgrid_idx(2) !< Coordinates of the process in the process grid.
     type(mpi_comm),       intent(in) :: comm
@@ -72,6 +73,10 @@ contains
     integer :: istat
 
     if (any(grid_sizes <= 0)) call finish(routine, 'FFT grid sizes must be positive')
+
+    if (.not. any(lperiodic)) then
+      call finish(routine, 'non-periodic boundary conditions are not supported with cuFFT. Change solver_id')
+    end if
 
     this%size_x = grid_sizes(1)
     this%size_y = grid_sizes(2)

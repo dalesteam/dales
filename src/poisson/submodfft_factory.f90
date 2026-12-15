@@ -1,7 +1,7 @@
 !> Provides a factory method for creating FFT plans.
 submodule(modfft2d_t) submodfft_factory
 
-  use fortran_support,  only: finish
+  use fortran_support,    only: finish
   use modfft2d_cufft_t,   only: fft2d_cufft_t
   use modfft2d_fftpack_t, only: fft2d_fftpack_t
   use modfft2d_fftw_t,    only: fft2d_fftw_t
@@ -21,13 +21,14 @@ contains
   !! @param[in] nbatch Number of FFTs to perform in a batch.
   !! @param[in] in Input data.
   !! @param[in] out Output data.
-  module subroutine fft2d_make_plan(object, backend_id, grid_sizes, nh, pgrid_sizes, pgrid_idx, comm, input)
+  module subroutine fft2d_make_plan(object, backend_id, grid_sizes, nh, lperiodic, pgrid_sizes, pgrid_idx, comm, input)
 
     class(fft2d_t), allocatable, intent(inout) :: object
 
     integer, intent(in) :: backend_id
     integer, intent(in) :: grid_sizes(3)
     integer, intent(in) :: nh
+    logical, intent(in) :: lperiodic(5)
     integer, intent(in) :: pgrid_sizes(2)
     integer, intent(in) :: pgrid_idx(2) !< Coordinates of the process in the process grid.
     type(mpi_comm), intent(in) :: comm
@@ -48,7 +49,7 @@ contains
         call finish(routine, 'Unknown FFT backend ID')
     end select
 
-    call object%init(grid_sizes, nh, pgrid_sizes, pgrid_idx, comm, input)
+    call object%init(grid_sizes, nh, lperiodic, pgrid_sizes, pgrid_idx, comm, input)
 
   end subroutine fft2d_make_plan
 

@@ -80,6 +80,7 @@ contains
       backend_id, &
       [itot, jtot, kmax], &
       1, &
+      lperiodic, &
       [nprocx, nprocy], &
       [myidx, myidy], &
       comm3d, &

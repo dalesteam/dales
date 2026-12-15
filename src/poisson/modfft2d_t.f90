@@ -34,11 +34,12 @@ module modfft2d_t
     !! @param[in] nbatch Number of FFTs to perform in a batch.
     !! @param[in] in Input data.
     !! @param[out] out Output data.
-    subroutine fft2d_init(this, grid_sizes, nh, pgrid_sizes, pgrid_idx, comm, input)
+    subroutine fft2d_init(this, grid_sizes, nh, lperiodic, pgrid_sizes, pgrid_idx, comm, input)
       import :: fft2d_t, mpi_comm, pois_r
       class(fft2d_t), intent(inout) :: this
       integer, intent(in) :: grid_sizes(3)
       integer, intent(in) :: nh
+      logical, intent(in) :: lperiodic(5)
       integer, intent(in) :: pgrid_sizes(2)
       integer, intent(in) :: pgrid_idx(2) !< Coordinates of the process in the process grid.
       type(mpi_comm), intent(in) :: comm
@@ -71,11 +72,12 @@ module modfft2d_t
     !! @param[in] comm MPI communicator.
     !! @param[in] input Input data.
     !! @param[in] output Output data.
-    module subroutine fft2d_make_plan(object, backend_id, grid_sizes, nh, pgrid_sizes, pgrid_idx, comm, input)
+    module subroutine fft2d_make_plan(object, backend_id, grid_sizes, nh, lperiodic, pgrid_sizes, pgrid_idx, comm, input)
       class(fft2d_t), allocatable, intent(inout) :: object
       integer, intent(in) :: backend_id
       integer, intent(in) :: grid_sizes(3)
       integer, intent(in) :: nh
+      logical, intent(in) :: lperiodic(5)
       integer, intent(in) :: pgrid_sizes(2)
       integer, intent(in) :: pgrid_idx(2)
       type(mpi_comm), intent(in) :: comm
