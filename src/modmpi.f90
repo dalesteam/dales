@@ -273,6 +273,7 @@ contains
 
     integer dims(2)
     logical periods(2)
+    logical allow_rank_reordering
 
 ! Specify the # procs in each direction.
 ! specifying a 0 means that MPI will try to find a useful # procs in
@@ -308,9 +309,18 @@ contains
     nprocx = dims(1)
     nprocy = dims(2)
 
+! even if allowed, if rank reorder optimization is actually done depends on MPI library 
+! and if it knows the underlying hardware topology to match the virtual topology to
+! with MPI 4.1 or lower more likely than not doesn't work
+#ifdef USE_LCM
+    allow_rank_reordering = .false.
+#else
+    allow_rank_reordering = .true.
+#endif
+
 ! create the Cartesian communicator, denoted by the integer comm3d
 
-    call MPI_CART_CREATE(MPI_COMM_WORLD, 2, dims, periods, .true., &
+    call MPI_CART_CREATE(MPI_COMM_WORLD, 2, dims, periods, allow_rank_reordering, &
                          comm3d, mpierr )
     call checkmpierror(mpierr, 'MPI_CART_CREATE')
 

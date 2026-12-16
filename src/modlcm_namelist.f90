@@ -2,7 +2,7 @@
 #ifdef USE_LCM
 module modlcm_namelist
   use iso_fortran_env, only : real32
-  use lcm_host_interface, only : lcm_config_t, lcm_init_config
+  use lcm_host_interface, only : lcm_config_t, lcm_init_config, lcm_output_t
   use modglobal, only : ifnamopt, checknamelisterror
   use modlogging, only : finish
   use modmpi, only : myid, D_MPI_BCAST, comm3d
@@ -59,6 +59,8 @@ module modlcm_namelist
   character(len=10) :: habitparam, ds_param
   character(len=8) :: icebreak_param
 
+  type(lcm_output_t) :: out3d_fast, out3d_slow, out2d_fast, out2d_slow
+
 contains
 
   subroutine lcm_read_namelist(nml_filename)
@@ -98,7 +100,8 @@ contains
       inject_top, switch_spec_aero, track_some_particles,                 &
       n_track_particles, particle_ntrack, particle_ntrackstart, rho_aero, &
       vanthoff_aero, molecular_weight_aero, particle_ntrackstop,          &
-      nstep_cut_supersat, supersat_threshold
+      nstep_cut_supersat, supersat_threshold,                             &
+      out3d_fast, out3d_slow, out2d_fast, out2d_slow
 
     call initialize_lcm_namelist_defaults()
 
@@ -234,6 +237,10 @@ contains
     habitparam = default_config%habitparam
     ds_param = default_config%ds_param
     icebreak_param = default_config%icebreak_param
+    out3d_fast = default_config%out3d_fast
+    out3d_slow = default_config%out3d_slow
+    out2d_fast = default_config%out2d_fast
+    out2d_slow = default_config%out2d_slow
   end subroutine initialize_lcm_namelist_defaults
 
   subroutine apply_lcm_namelist_to_config(config)
@@ -340,6 +347,10 @@ contains
     config%habitparam = habitparam
     config%ds_param = ds_param
     config%icebreak_param = icebreak_param
+    config%out3d_fast = out3d_fast
+    config%out3d_slow = out3d_slow
+    config%out2d_fast = out2d_fast
+    config%out2d_slow = out2d_slow
   end subroutine apply_lcm_namelist_to_config
 
   subroutine broadcast_lcm_namelist(ierr)
@@ -448,6 +459,26 @@ contains
     call D_MPI_BCAST(habitparam, len(habitparam), 0, comm3d, ierr)
     call D_MPI_BCAST(ds_param, len(ds_param), 0, comm3d, ierr)
     call D_MPI_BCAST(icebreak_param, len(icebreak_param), 0, comm3d, ierr)
+    call D_MPI_BCAST(out3d_fast%switch, 1, 0, comm3d, ierr)
+    call D_MPI_BCAST(out3d_slow%switch, 1, 0, comm3d, ierr)
+    call D_MPI_BCAST(out2d_fast%switch, 1, 0, comm3d, ierr)
+    call D_MPI_BCAST(out2d_slow%switch, 1, 0, comm3d, ierr)
+    call D_MPI_BCAST(out3d_fast%dt, 1, 0, comm3d, ierr)
+    call D_MPI_BCAST(out3d_slow%dt, 1, 0, comm3d, ierr)
+    call D_MPI_BCAST(out2d_fast%dt, 1, 0, comm3d, ierr)
+    call D_MPI_BCAST(out2d_slow%dt, 1, 0, comm3d, ierr)
+    call D_MPI_BCAST(out3d_fast%filename_type, len(out3d_fast%filename_type), 0, comm3d, ierr)
+    call D_MPI_BCAST(out3d_slow%filename_type, len(out3d_slow%filename_type), 0, comm3d, ierr)
+    call D_MPI_BCAST(out2d_fast%filename_type, len(out2d_fast%filename_type), 0, comm3d, ierr)
+    call D_MPI_BCAST(out2d_slow%filename_type, len(out2d_slow%filename_type), 0, comm3d, ierr)
+    call D_MPI_BCAST(out3d_fast%variables, len(out3d_fast%variables)*size(out3d_fast%variables), 0, comm3d, ierr)
+    call D_MPI_BCAST(out3d_slow%variables, len(out3d_slow%variables)*size(out3d_slow%variables), 0, comm3d, ierr)
+    call D_MPI_BCAST(out2d_fast%variables, len(out2d_fast%variables)*size(out2d_fast%variables), 0, comm3d, ierr)
+    call D_MPI_BCAST(out2d_slow%variables, len(out2d_slow%variables)*size(out2d_slow%variables), 0, comm3d, ierr)
+    call D_MPI_BCAST(out3d_fast%groups, len(out3d_fast%groups)*size(out3d_fast%groups), 0, comm3d, ierr)
+    call D_MPI_BCAST(out3d_slow%groups, len(out3d_slow%groups)*size(out3d_slow%groups), 0, comm3d, ierr)
+    call D_MPI_BCAST(out2d_fast%groups, len(out2d_fast%groups)*size(out2d_fast%groups), 0, comm3d, ierr)
+    call D_MPI_BCAST(out2d_slow%groups, len(out2d_slow%groups)*size(out2d_slow%groups), 0, comm3d, ierr)
   end subroutine broadcast_lcm_namelist
 
 end module modlcm_namelist
