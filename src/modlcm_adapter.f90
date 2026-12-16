@@ -4,7 +4,7 @@
 #error "LCM coupling currently requires DALES FIELD_PRECISION=64"
 #endif
 module modlcm_adapter
-  use iso_fortran_env, only : real64
+  use iso_fortran_env, only : real32, real64
   use lcm_host_interface, only : lcm_config_t, lcm_grid_t, lcm_parallel_t,   &
                                  lcm_init_config, lcm_init_grid,              &
                                  lcm_init_parallel, lcm_set_config,           &
@@ -15,7 +15,7 @@ module modlcm_adapter
   use lcm_parameters, only : lcm_gravity => gravity, lcm_cp => specific_heat_dry_air
   use modboundary, only : lboundopen
   use modfields, only : u0, v0, w0, dse0, qv0, qt0, presf, rhof, sv0, svm, whls
-  use modglobal, only : imax, jmax, kmax, itot, jtot, i1, j1, k1, &
+  use modglobal, only : rtimee, imax, jmax, kmax, itot, jtot, i1, j1, k1, &
                         ih, jh, kh, dx, dy, dzf, zf, zh, rdt, cp, lopenbc, lwarmstart, iadv_sv, iadv_null, nsv
   use modlcm_namelist, only : lcm_apply_namelist_config
   use modlogging, only : finish
@@ -105,7 +105,7 @@ contains
     ! by lcm_microphysics; rdt is the full atmospheric timestep.
     call update_lcm_atmosphere()
     call copy_lcm_inputs()
-    call lcm_advance(real(rdt, kind=real64))
+    call lcm_advance(real(rdt, kind=real64), real(rtimee, kind=real64))
     call refresh_lcm_history()
   end subroutine advance_lcm_step
 
