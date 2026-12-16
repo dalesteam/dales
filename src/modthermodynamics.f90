@@ -75,6 +75,7 @@ contains
 
   !> Calculate the virtual potential temperature.
   elemental function calc_virt_pot_temp(thl, qt, ql, exn) result(thv)
+    !$acc routine seq
     !$omp declare target
 
     real(field_r), intent(in) :: thl  !< Liquid water potential temperature [K]
@@ -414,6 +415,7 @@ contains
       !$omp defaultmap(present:allocatable)
       do j=2,j1
         do i=2,i1
+          !surface layer
           if(ql0(i,j,1)>0) then
             temp = thl0(i,j,1)*exnf(1)+(rlv/cp)*ql0(i,j,1)
             tmp0(i,j,1) = temp !stored for statistics
@@ -429,6 +431,9 @@ contains
 
           end if
           dthvdz(i,j,1) = a_surf*dthldz(i,j) + b_surf*thl0(i,j,1)*dqtdz(i,j)
+
+          ! calculate tmp in the k1 layer
+          tmp0(i,j,k1) = thl0(i,j,k1)*exnf(k1)+(rlv/cp)*ql0(i,j,k1)
         end do
       end do
 

@@ -20,6 +20,7 @@
 !
 
 module modscalarpulse
+use tstep, only : limit_dt_to_time
 use modprecision, only : field_r
 use modglobal, only : longint
 implicit none
@@ -91,14 +92,14 @@ contains
 
   subroutine scalarpulse
 
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step,timee
     use modmpi,    only : myid
     implicit none
     if (.not. lscalarpulse) return
     if (rk3step/=3) return
 
     if(timee<timepulse) then
-      dt_lim = minval((/dt_lim,timepulse-timee/))
+      call limit_dt_to_time([timepulse])
       return
     end if
     if (abs(timee-timepulse)<1e-3) then

@@ -33,6 +33,7 @@
 !
 module modsampling
 
+use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
 use modglobal, only : longint, field_r
 use modsampdata
 use modlogging, only: finish
@@ -65,7 +66,7 @@ contains
   subroutine initsampling
     use modmpi,    only : comm3d,mpierr,myid,D_MPI_BCAST
     use modglobal, only : ladaptive, dtmax,k1,ifnamopt,fname_options,kmax,   &
-                          btime,tres,cexpnr,ifoutput,lwarmstart,checknamelisterror
+                          tres,cexpnr,ifoutput,lwarmstart,checknamelisterror
     use modstat_nc, only : lnetcdf,define_nc,ncinfo,open_nc,define_nc,ncinfo,nctiminfo,writestat_dims_nc
     use modtracers, only : get_tracer_index
     use fortran_support, only: nnml_output
@@ -171,8 +172,8 @@ contains
     call finish(routine, "sampling not supported on GPU")
 #endif
 
-    tnext      = idtav   +btime
-    tnextwrite = itimeav +btime
+    tnext      = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
 
     if (abs(timeav/dtav-nint(timeav/dtav))>1e-4) then
       call finish(routine, 'timeav must be a integer multiple of dtav')
@@ -349,7 +350,7 @@ contains
 
 !> General routine, does the timekeeping
   subroutine sampling
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step
     implicit none
 
     if (isamptot<2) return
@@ -357,15 +358,15 @@ contains
 
     ! for dynamic time stepping, limit the timestep so we
     ! can sample at the right time
-    if(timee<tnext .and. timee<tnextwrite) then
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    if(.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
 
     ! if we are at or past the sampling time,
     ! sample and calculate the next sampling time
-    if (timee>=tnext) then
-      tnext = tnext+idtav
+    if (is_time_due(tnext)) then
+      tnext = calc_next_time_from_interval(idtav)
       do isamp = 1,isamptot
         call dosampling
       end do
@@ -373,14 +374,14 @@ contains
 
     ! if we are at or past the next write time,
     ! write output and calculate the next write time
-    if (timee>=tnextwrite) then
-      tnextwrite = tnextwrite+itimeav
+    if (is_time_due(tnextwrite)) then
+      tnextwrite = calc_next_time_from_interval(itimeav)
       call writesampling
     end if
 
     ! for dynamic time stepping, limit the timestep so we
     ! can write output at the right time
-    dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    call limit_dt_to_time([tnext, tnextwrite])
   return
   end subroutine sampling
 

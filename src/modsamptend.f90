@@ -22,6 +22,7 @@
 !  Copyright 1993-2026 Delft University of Technology, Wageningen University, Utrecht University, KNMI
 !
 module modsamptend
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modglobal, only : longint
   use modsampdata
   use modlogging, only: finish
@@ -63,7 +64,7 @@ contains
 subroutine initsamptend
     use modmpi,   only : myid
     use modglobal,only : dtmax,k1,ladaptive,&
-                         btime,tres,j1,jh,i1,ih
+                         tres,j1,jh,i1,ih
     use modstat_nc, only : lnetcdf
 
     implicit none
@@ -113,8 +114,8 @@ subroutine initsamptend
 
     idtav = int(dtav / tres, kind=kind(idtav))
     itimeav = int(timeav / tres, kind=kind(itimeav))
-    tnext      = idtav   +btime
-    tnextwrite = itimeav +btime
+    tnext      = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
 
 
     if (abs(timeav/dtav-nint(timeav/dtav))>1e-4) then
@@ -536,7 +537,7 @@ subroutine initsamptend
     use modmpi,    only : slabsum
     use modglobal, only : i1,j1,kmax,k1,ih,jh,&
                           cp,rv,rlv,rd,&
-                          timee,rk3step,dt_lim,ijtot,nsv,rdt
+                          rk3step,ijtot,nsv,rdt
     use modfields, only : up,vp,wp,thlp,qtp,svp,w0,thl0,ql0,exnf,qt0,u0,v0,sv0
     use modstat_nc, only : lnetcdf
     use modchecksim, only: lchecktend, checktend
@@ -556,8 +557,8 @@ subroutine initsamptend
     if(isamptot < 1) return
     if(.not.(lnetcdf)) return !only in netcdf at the moment
     if (rk3step/=3) return
-    if(timee<tnext) then
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    if(.not. is_time_due(tnext)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
     ! in initsampling we have already checked if iqr,inr!=0, so we can safely assume that they are nonzero here
@@ -832,13 +833,13 @@ subroutine initsamptend
       ! Calculate the decomposed advection terms
       call decomposedadvtend
 
-      tnext = tnext+idtav
+      tnext = calc_next_time_from_interval(idtav)
 
-      if (timee>=tnextwrite) then
-        tnextwrite = tnextwrite+itimeav
+      if (is_time_due(tnextwrite)) then
+        tnextwrite = calc_next_time_from_interval(itimeav)
         ldosamptendwrite = .true.
       end if
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+      call limit_dt_to_time([tnext, tnextwrite])
     END IF
     END IF
 

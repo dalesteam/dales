@@ -32,6 +32,8 @@
 !  Copyright 1993-2026 Delft University of Technology, Wageningen University, Utrecht University, KNMI, NLeSC
 !
 module modbulkmicrostat3
+
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modglobal, only : longint
   use modlogging, only: finish
 
@@ -65,7 +67,7 @@ subroutine initbulkmicrostat3
     use modmpi,    only  : myid, comm3d, mpierr, D_MPI_BCAST
     use fortran_support, only: nnml_output
     use modglobal, only  : ifnamopt, fname_options, cexpnr, &
-         dtav_glob, timeav_glob, ladaptive, dtmax,btime,tres,checknamelisterror,kmax
+         dtav_glob, timeav_glob, ladaptive, dtmax,tres,checknamelisterror,kmax
     use modstat_nc, only : lnetcdf,open_nc,define_nc,ncinfo,nctiminfo,writestat_dims_nc
     use modgenstat, only : idtav_prof=>idtav, itimeav_prof=>itimeav
     use modmicrodata3
@@ -94,8 +96,8 @@ subroutine initbulkmicrostat3
     idtav = int(dtav / tres, kind=kind(idtav))
     itimeav = int(timeav / tres, kind=kind(itimeav))
 
-    tnext      = idtav   + btime
-    tnextwrite = itimeav + btime
+    tnext      = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
     nsamples = int(itimeav / idtav)
 
     if (.not. lmicrostat) return
@@ -115,8 +117,8 @@ subroutine initbulkmicrostat3
     if (lnetcdf) then
       idtav      = idtav_prof
       itimeav    = itimeav_prof
-      tnext      = idtav   + btime
-      tnextwrite = itimeav + btime
+      tnext      = calc_next_time_from_interval(idtav)
+      tnextwrite = calc_next_time_from_interval(itimeav)
       nsamples = int(itimeav / idtav)
       if (myid==0) then
 
@@ -334,7 +336,7 @@ subroutine initbulkmicrostat3
 !------------------------------------------------------------------------------!
 !> General routine, does the timekeeping
   subroutine bulkmicrostat3(l_write, l_sample)
-    use modglobal,    only  : rk3step, timee, dt_lim
+    use modglobal,    only  : rk3step, timee
     implicit none
 
     ! Sampling the output has moved from dobulkmicrostat3 to bulkmicrostat3,
@@ -351,13 +353,13 @@ subroutine initbulkmicrostat3
     if (rk3step /= 3) return
     if (timee == 0) return
 
-    if (timee < tnext .and. timee < tnextwrite) then
-      dt_lim = minval((/dt_lim, tnext - timee, tnextwrite - timee/))
+    if (.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
 
-    if (timee >= tnext) then
-      tnext = tnext + idtav
+    if (is_time_due(tnext)) then
+      tnext = calc_next_time_from_interval(idtav)
       ! NOTE: this used to be "call dobulkmicrostat3" to average over (i,j) and sums over subdomains
       ! 1. the sum over (i,j) now happens in modbulkmicro3 if l_sample = .true.
       ! 2. the MPI call to sum over subdomains moved to writebulkmicrostat3
@@ -365,8 +367,8 @@ subroutine initbulkmicrostat3
     endif
 
     ! only write if bulkmicro3 has sampled (ie. l_write = .true.)
-    if (timee >= tnextwrite .and. l_write) then
-      tnextwrite = tnextwrite + itimeav
+    if (is_time_due(tnextwrite) .and. l_write) then
+      tnextwrite = calc_next_time_from_interval(itimeav)
       call writebulkmicrostat3
     end if
 
@@ -404,11 +406,13 @@ subroutine initbulkmicrostat3
       call D_MPI_ALLREDUCE(statistic_svp_csum ,size(statistic_sv0_csum ),MPI_SUM,comm3d,mpierr)
 
       ! normalize
+      statistic_mphys = statistic_mphys / ijtot / nsamples
       statistic_sv0_fsum = statistic_sv0_fsum / ijtot / nsamples
       statistic_svp_fsum = statistic_svp_fsum / ijtot / nsamples
       where(statistic_sv0_count .gt. 0)
-        statistic_sv0_csum = statistic_sv0_csum / statistic_sv0_count / nsamples
-        statistic_svp_csum = statistic_svp_csum / statistic_sv0_count / nsamples
+        ! Counts already include all spatial points and temporal samples.
+        statistic_sv0_csum = statistic_sv0_csum / statistic_sv0_count
+        statistic_svp_csum = statistic_svp_csum / statistic_sv0_count
       elsewhere
         statistic_sv0_csum = 0.
         statistic_svp_csum = 0.
@@ -468,10 +472,10 @@ subroutine initbulkmicrostat3
           cnt = cnt + 11
 
           call writestat_nc(ncid_mphys,1,ncmname(cnt + 1 : cnt + 1,:),statistic_sv0_count(iq_hr : iq_hr,1:kmax),nrec_mphys,kmax)
-          call writestat_nc(ncid_mphys,1,ncmname(cnt + 2 : cnt + 2,:),statistic_sv0_count(iq_cl : iq_hr,1:kmax),nrec_mphys,kmax)
-          call writestat_nc(ncid_mphys,1,ncmname(cnt + 3 : cnt + 3,:),statistic_sv0_count(iq_ci : iq_hr,1:kmax),nrec_mphys,kmax)
-          call writestat_nc(ncid_mphys,1,ncmname(cnt + 4 : cnt + 4,:),statistic_sv0_count(iq_hs : iq_hr,1:kmax),nrec_mphys,kmax)
-          call writestat_nc(ncid_mphys,1,ncmname(cnt + 5 : cnt + 5,:),statistic_sv0_count(iq_hg : iq_hr,1:kmax),nrec_mphys,kmax)
+          call writestat_nc(ncid_mphys,1,ncmname(cnt + 2 : cnt + 2,:),statistic_sv0_count(iq_cl : iq_cl,1:kmax),nrec_mphys,kmax)
+          call writestat_nc(ncid_mphys,1,ncmname(cnt + 3 : cnt + 3,:),statistic_sv0_count(iq_ci : iq_ci,1:kmax),nrec_mphys,kmax)
+          call writestat_nc(ncid_mphys,1,ncmname(cnt + 4 : cnt + 4,:),statistic_sv0_count(iq_hs : iq_hs,1:kmax),nrec_mphys,kmax)
+          call writestat_nc(ncid_mphys,1,ncmname(cnt + 5 : cnt + 5,:),statistic_sv0_count(iq_hg : iq_hg,1:kmax),nrec_mphys,kmax)
           cnt = cnt + 5
 
           call writestat_nc(ncid_mphys,1,ncmname(cnt + in_hr : cnt + in_hr,:),statistic_sv0_csum(in_hr : in_hr,1:kmax),nrec_mphys,kmax)

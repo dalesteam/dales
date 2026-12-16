@@ -27,6 +27,7 @@
 
 module modcloudfield
 
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modglobal, only : longint
   use modlogging, only: finish
 
@@ -45,7 +46,7 @@ contains
 !> Initializing Cloudfield. Read out the namelist, initializing the variables
   subroutine initcloudfield
     use modmpi,   only :myid,mpierr,comm3d,D_MPI_BCAST
-    use modglobal,only :ifnamopt,fname_options,dtmax,dtav_glob,btime,ladaptive,tres,checknamelisterror
+    use modglobal,only :ifnamopt,fname_options,dtmax,dtav_glob,ladaptive,tres,checknamelisterror
     use fortran_support, only: nnml_output
     implicit none
     character(len=*), parameter :: routine = modname//'/initcloudfield'
@@ -68,7 +69,7 @@ contains
     call D_MPI_BCAST(laddinfo     ,1,0,comm3d,mpierr)
 
     idtav = int(dtav / tres, kind=kind(idtav))
-    tnext      = idtav   +btime
+    tnext = calc_next_time_from_interval(idtav)
 
     if(.not.(lcloudfield)) return
 
@@ -84,7 +85,7 @@ contains
   end subroutine initcloudfield
 !>Run cloudfield. Dump the coordinates to file
    subroutine cloudfield
-    use modglobal, only : imax,i1,jmax,j1,kmax, rk3step,dt_lim,timee,rtimee, cexpnr,ifoutput
+    use modglobal, only : imax,i1,jmax,j1,kmax, rk3step,rtimee, cexpnr,ifoutput
     use modfields, only : w0,ql0
     use modmpi,    only : cmyid
     implicit none
@@ -96,12 +97,12 @@ contains
 
     if (.not. lcloudfield) return
     if (rk3step/=3) return
-    if(timee<tnext) then
-      dt_lim = min(dt_lim,tnext-timee)
+    if(.not. is_time_due(tnext)) then
+      call limit_dt_to_time([tnext])
       return
     end if
-    tnext = tnext+idtav
-    dt_lim = minval((/dt_lim,tnext-timee/))
+    tnext = calc_next_time_from_interval(idtav)
+    call limit_dt_to_time([tnext])
 
     ncl  = imax*jmax*kmax
     allocate (ipos(ncl),jpos(ncl),kpos(ncl),wcl(ncl),qlcl(ncl))

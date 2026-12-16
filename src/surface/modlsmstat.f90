@@ -27,6 +27,7 @@
 !
 module modlsmstat
 
+  use tstep, only : limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modglobal, only : longint
   use modlogging, only: finish
 
@@ -64,7 +65,7 @@ contains
 !> Initialization routine, reads namelists and inits variables
   subroutine initlsmstat
     use modmpi,    only : myid,mpierr, comm3d, D_MPI_BCAST
-    use modglobal, only : dtmax, ifnamopt,fname_options, ifoutput, cexpnr,dtav_glob,timeav_glob,ladaptive,dt_lim,btime,tres,lwarmstart,checknamelisterror
+    use modglobal, only : dtmax, ifnamopt,fname_options, ifoutput, cexpnr,dtav_glob,timeav_glob,ladaptive,tres,lwarmstart,checknamelisterror
     use modstat_nc, only : lnetcdf,define_nc,ncinfo
     use modgenstat, only : idtav_prof=>idtav, itimeav_prof=>itimeav,ncid_prof=>ncid
     use modsurfdata,only : ksoilmax,isurf
@@ -95,8 +96,8 @@ contains
     idtav = int(dtav / tres, kind=kind(idtav))
     itimeav = int(timeav / tres, kind=kind(itimeav))
 
-    tnext      = idtav   +btime
-    tnextwrite = itimeav +btime
+    tnext      = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
     nsamples = int(itimeav / idtav)
 
 
@@ -106,7 +107,7 @@ contains
     call finish(routine, "lsmstat not supported on GPU")
 #endif
 
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext])
 
     if (abs(timeav/dtav-nsamples)>1e-4) then
       call finish(routine, 'timeav must be a integer multiple of dtav')
@@ -147,8 +148,8 @@ contains
     if (lnetcdf) then
       idtav = idtav_prof
       itimeav = itimeav_prof
-      tnext      = idtav+btime
-      tnextwrite = itimeav+btime
+      tnext      = calc_next_time_from_interval(idtav)
+      tnextwrite = calc_next_time_from_interval(itimeav)
       nsamples = int(itimeav / idtav)
 
       if (myid==0) then
@@ -166,23 +167,23 @@ contains
   end subroutine initlsmstat
 !> General routine, does the timekeeping
   subroutine lsmstat
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step
     implicit none
     if (.not. lstat) return
     if (rk3step/=3) return
-    if(timee<tnext .and. timee<tnextwrite) then
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    if(.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
-    if (timee>=tnext) then
-      tnext = tnext+idtav
+    if (is_time_due(tnext)) then
+      tnext = calc_next_time_from_interval(idtav)
       call do_lsmstat
     end if
-    if (timee>=tnextwrite) then
-      tnextwrite = tnextwrite+itimeav
+    if (is_time_due(tnextwrite)) then
+      tnextwrite = calc_next_time_from_interval(itimeav)
       call writelsmstat
     end if
-    dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    call limit_dt_to_time([tnext, tnextwrite])
 
   end subroutine lsmstat
 

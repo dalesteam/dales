@@ -6,6 +6,7 @@
 
 module modvarbudget
 
+  use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
   use modprecision, only : longint, field_r
   use modlogging, only: finish
   implicit none
@@ -48,7 +49,7 @@ contains
   subroutine initvarbudget
     use modmpi,     only : myid,mpierr, comm3d, D_MPI_BCAST
     use modglobal,  only : k1,ih,i1,jh,j1,ifnamopt,fname_options, ifoutput,&
-                           cexpnr,dtav_glob,timeav_glob,dt_lim,btime,tres,&
+                           cexpnr,dtav_glob,timeav_glob,tres,&
                            lwarmstart,checknamelisterror,ladaptive,dtmax
     use modstat_nc, only : lnetcdf,define_nc,ncinfo,nctiminfo,writestat_dims_nc
     use modgenstat, only : idtav_prof=>idtav, itimeav_prof=>itimeav,ncid_prof=>ncid
@@ -78,8 +79,8 @@ contains
     idtav = int(dtav / tres, kind=kind(idtav))
     itimeav = int(timeav / tres, kind=kind(itimeav))
 
-    tnext      = idtav   +btime
-    tnextwrite = itimeav +btime
+    tnext      = calc_next_time_from_interval(idtav)
+    tnextwrite = calc_next_time_from_interval(itimeav)
     nsamples = int(itimeav / idtav)
     if(.not.(lvarbudget)) return
 
@@ -87,7 +88,7 @@ contains
     call finish(routine, "variance budgets not supported on GPU")
 #endif
 
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext])
 
     if (abs(timeav/dtav-nsamples)>1e-4) then
       call finish(routine, 'timeav must be a integer multiple of dtav')
@@ -141,8 +142,8 @@ contains
     if (lnetcdf) then
       idtav      = idtav_prof
       itimeav    = itimeav_prof
-      tnext      = idtav+btime
-      tnextwrite = itimeav+btime
+      tnext      = calc_next_time_from_interval(idtav)
+      tnextwrite = calc_next_time_from_interval(itimeav)
       nsamples   = int(itimeav / idtav)
      if (myid==0) then
         call ncinfo(ncname( 1,:),'thl2tendf','Tendency of thl variance','K^2/s','tt')
@@ -167,24 +168,24 @@ contains
   end subroutine initvarbudget
 
   subroutine varbudget
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step
     implicit none
     if (.not. lvarbudget) return
     if (rk3step/=3) return
 
-    if(timee<tnext .and. timee<tnextwrite) then
-      dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    if(.not. is_time_due(tnext) .and. .not. is_time_due(tnextwrite)) then
+      call limit_dt_to_time([tnext, tnextwrite])
       return
     end if
-    if (timee>=tnext) then
-      tnext = tnext+idtav
+    if (is_time_due(tnext)) then
+      tnext = calc_next_time_from_interval(idtav)
       call do_varbudget
     end if
-    if (timee>=tnextwrite) then
-      tnextwrite = tnextwrite+itimeav
+    if (is_time_due(tnextwrite)) then
+      tnextwrite = calc_next_time_from_interval(itimeav)
       call writevarbudget
     end if
-    dt_lim = minval((/dt_lim,tnext-timee,tnextwrite-timee/))
+    call limit_dt_to_time([tnext, tnextwrite])
 
   end subroutine varbudget
 

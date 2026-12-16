@@ -19,8 +19,9 @@
 !
 !
 module modnetcdfmovie
-
 use modglobal
+use modstat_nc, only: nchandle_error
+use tstep, only: limit_dt_to_time, calc_next_time_from_interval, is_time_due
 
 implicit none
 private
@@ -29,7 +30,7 @@ public :: initnetcdfmovie, netcdfmovie, exitnetcdfmovie
 save
   !namelist variables
   real                 :: dtmovie       = 1.e6
-  real                 :: tnext
+  integer(kind=longint):: tnext
   logical              :: lnetcdfmovie  = .false.
   integer              :: ncklimit      = 60
   logical              :: lmoviez        = .true.
@@ -70,21 +71,23 @@ contains
 !     use typeSizes
     use netcdf, only : nf90_def_var,nf90_unlimited,nf90_enddef,nf90_float, nf90_clobber, nf90_create, nf90_def_dim, nf90_noerr
     use modmpi, only : myid,comm3d,mpierr, my_real,mpi_logical, mpi_integer
-    use modglobal, only : dtmax,ladaptive, dt_lim
+    use modglobal, only : dtmax,ladaptive
     use modsurface, only : isurf
     use fortran_support, only: nnml_output
 
     implicit none
 
-    integer             :: status
-    character(len = 20) :: ncfile
-    integer             :: ierr
+    integer              :: status
+    character(len = 20)  :: ncfile
+    integer              :: ierr
+    integer(kind=longint):: idtmovie
 !    character(20)       :: name
 
     namelist/NAMNETCDFMOVIE/ &
     dtmovie,lnetcdfmovie, ncklimit, lmoviez, slicex, slicez
 
     dtmovie=dtav_glob
+    idtmovie = int(dtmovie/tres, kind=longint)
 
     if(myid==0)then
       open(ifnamopt,file=fname_options,status='old',iostat=ierr)
@@ -100,10 +103,10 @@ contains
     call MPI_BCAST(slicex          ,1,MPI_INTEGER,  0, comm3d, mpierr)
     call MPI_BCAST(slicez          ,1,MPI_INTEGER,  0, comm3d, mpierr)
     
-    tnext = dtmovie-1e-3+btime
+    tnext = calc_next_time_from_interval(idtmovie)
 
     if(.not.(lnetcdfmovie)) return
-    dt_lim = min(dt_lim,tnext)
+    call limit_dt_to_time([tnext])
 
     if (.not. ladaptive .and. abs(dtmovie/dtmax-nint(dtmovie/dtmax))>1e-4) then
       stop 'NETCDF: dtav should be a integer multiple of dtmax'
@@ -173,19 +176,18 @@ contains
 
   subroutine netcdfmovie
 
-    use modglobal, only : rk3step,timee,dt_lim
+    use modglobal, only : rk3step,timee
     implicit none
 
     if (.not. lnetcdfmovie) return
     if (rk3step/=3) return
     if (timee==0) return
-    if(timee<tnext) then
-      dt_lim = min(dt_lim,tnext-timee)
+    if(.not. is_time_due(tnext)) then
+      call limit_dt_to_time([tnext])
       return
     end if
-    tnext = tnext+dtmovie
-    dt_lim = minval((/dt_lim,tnext-timee/))
-    !dt_lim = min(dt_lim,tnext)
+    tnext = calc_next_time_from_interval(idtmovie)
+    call limit_dt_to_time([tnext])
     
     call do_netcdfmovie
     nccall = nccall + 1
@@ -288,20 +290,5 @@ contains
     if (status /= nf90_noerr) call nchandle_error(status)
 
   end subroutine exitnetcdfmovie
-
-  subroutine nchandle_error(status)
-
-    use typeSizes
-    use netcdf
-    implicit none
-
-    integer, intent(in) :: status
-
-    if(status /= nf90_noerr) then
-      print *, trim(nf90_strerror(status))
-      stop "Stopped"
-    end if
-
-  end subroutine nchandle_error
 
 end module modnetcdfmovie
