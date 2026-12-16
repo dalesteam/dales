@@ -112,6 +112,10 @@ if( ENABLE_NETCDF_DEBUG_ERRORS )
   add_compile_definitions( USE_NETCDF_DEBUG_ERRORS )
 endif()
 
+# Zstandard compression
+include( dales_check_zstandard )
+dales_check_zstandard()
+
 # GPU stuff
 include( dales_find_cuda )
 include( dales_find_hip )

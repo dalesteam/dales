@@ -50,6 +50,7 @@ module modstat_nc
     logical :: lparallel = .false.     !< Enable parallel I/O when supported by the library and when running with MPI.
     logical :: l_file_nofill = .true.  !< Disable fill values in NetCDF files to save disk space and I/O time. (default: true, set nf90_nofill)
     integer :: deflate = 2             !< Deflate level for netCDF files (only for NETCDF4 format)
+    integer :: zstandard = 0           !< Zstandard level for netCDF files (only for NETCDF4 format).
     logical :: lxychunk_tot = .false.  !< Use total domain size for xy chunking (default: false, left to NetCDF library)
     logical :: lxychunk_mpi = .false.  !< Use MPI subdomain size for xy chunking (default: false, left to NetCDF library)
     logical :: lcrosssection_add_slice_coordinate = .true.  !< Add slice coordinate to cross-sections
@@ -199,7 +200,7 @@ contains
     integer             :: ierr
 
     namelist/NAMNETCDFSTATS/ &
-    lnetcdf, lsync, lclassic, lparallel, deflate, l_file_nofill, lxychunk_tot, lxychunk_mpi, lcrosssection_add_slice_coordinate
+    lnetcdf, lsync, lclassic, lparallel, deflate, zstandard, l_file_nofill, lxychunk_tot, lxychunk_mpi, lcrosssection_add_slice_coordinate
 
     if(myid==0)then
       open(ifnamopt,file=fname_options,status='old',iostat=ierr)
@@ -214,6 +215,7 @@ contains
     call D_MPI_BCAST(lclassic     ,1, 0,comm3d,mpierr)
     call D_MPI_BCAST(lparallel    ,1, 0,comm3d,mpierr)
     call D_MPI_BCAST(deflate      ,1, 0,comm3d,mpierr)
+    call D_MPI_BCAST(zstandard    ,1, 0,comm3d,mpierr)
     call D_MPI_BCAST(l_file_nofill,1, 0,comm3d,mpierr)
     call D_MPI_BCAST(lxychunk_tot, 1, 0,comm3d,mpierr)
     call D_MPI_BCAST(lxychunk_mpi, 1, 0,comm3d,mpierr)
@@ -555,16 +557,24 @@ contains
         end if
       end if
 
-      if (deflate > 0 .and. .not. lclassic) then
-        call nchandle_error(ncid,nf90_def_var_deflate(ncid,varID, 0, 1, deflate_level = deflate))
-        ! NETCDF4 only
+      if (.not. lclassic) then ! NETCDF4 only
+         if (zstandard > 0) then
+#ifdef NC_ZSTANDARD
+            call nchandle_error(nf90_def_var_zstandard(ncid, varID, zstandard))
+#else
+            STOP "Tried to set netCDF zstandard compression, but it is not available."
+#endif
+         else if (deflate > 0) then
+            call nchandle_error(nf90_def_var_deflate(ncid,varID, 0, 1, deflate_level = deflate))
+         end if
       end if
-
+      
       if (present(lcollective) .and. NC_HAVE_PARALLEL) then
         if (lcollective) then
           call nchandle_error(ncid,nf90_var_par_access(ncid, varid, NF90_COLLECTIVE))
         end if
       end if
+
       call nchandle_error(ncid,nf90_put_att(ncID,VarID,'long_name',sx(n,2)))
       call nchandle_error(ncid,nf90_put_att(ncID,VarID,'units',sx(n,3)))
       call nchandle_error(ncid,nf90_put_att(ncid, VarID, '_FillValue',nc_fillvalue))
