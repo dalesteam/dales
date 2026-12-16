@@ -194,6 +194,14 @@ contains
       SW_up_TOA = 0; SW_dn_TOA = 0; LW_up_TOA = 0; LW_dn_TOA = 0
       SW_up_ca_TOA = 0.; SW_dn_ca_TOA = 0; LW_up_ca_TOA = 0; LW_dn_ca_TOA = 0
 
+      !$acc enter data copyin(lwd, lwu, swd, swu, lwc, swdir, swdif, &
+      !$acc&                  lwdca, lwuca, swdca, swuca, &
+      !$acc&                  LW_dn_TOA, LW_up_TOA, SW_dn_TOA, SW_up_TOA, &
+      !$acc&                  LW_dn_ca_TOA, LW_up_ca_TOA, SW_dn_ca_TOA, SW_up_ca_TOA)
+      !$omp target enter data map(to:lwd,lwu,swd,swu,lwc,swdir,swdif,&
+      !$omp lwdca,lwuca,swdca,swuca,lw_dn_toa,lw_up_toa,sw_dn_toa,sw_up_toa,&
+      !$omp lw_dn_ca_toa,lw_up_ca_toa,sw_dn_ca_toa,sw_up_ca_toa)
+
     end if
 
 #if defined(_OPENACC)
@@ -202,13 +210,9 @@ contains
     endif
 #endif
 
-    !$acc enter data copyin(thlprad, lwd, lwu, swd, swu, lwc, swdir, swdif, &
-    !$acc&                  lwdca, lwuca, swdca, swuca, &
-    !$acc&                  LW_dn_TOA, LW_up_TOA, SW_dn_TOA, SW_up_TOA, &
-    !$acc&                  LW_dn_ca_TOA, LW_up_ca_TOA, SW_dn_ca_TOA, SW_up_ca_TOA)
-    !$omp target enter data map(to:thlprad,lwd,lwu,swd,swu,lwc,swdir,swdif,&
-    !$omp lwdca,lwuca,swdca,swuca,lw_dn_toa,lw_up_toa,sw_dn_toa,sw_up_toa,&
-    !$omp lw_dn_ca_toa,lw_up_ca_toa,sw_dn_ca_toa,sw_up_ca_toa)
+    ! thlprad is always allocated
+    !$acc enter data copyin(thlprad)
+    !$omp target enter data map(to:thlprad)
 
     if (iradiation /= 0) then
       itimerad = floor(timerad/tres)
@@ -230,7 +234,7 @@ contains
 
 
 
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+  !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
   subroutine radiation
     use modmpi, only: myid, MPI_Wtime
     use modglobal, only : timee, dt_lim,rk3step,i1,ih,j1,jh,k1
@@ -327,19 +331,25 @@ contains
     call timer_toc('modradiation/radiation')
 
   end subroutine
-!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+  !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
   subroutine exitradiation
     use modradrte_rrtmgp, only : exit_radrte_rrtmgp
     implicit none
-    !$acc exit data delete(thlprad, lwd, lwu, swd, swu, lwc, swdir, swdif, &
-    !$acc&                lwdca, lwuca, swdca, swuca, &
-    !$acc&                LW_dn_TOA, LW_up_TOA, SW_dn_TOA, SW_up_TOA, &
-    !$acc&                LW_dn_ca_TOA, LW_up_ca_TOA, SW_dn_ca_TOA, SW_up_ca_TOA)
-    !$omp target exit data map(delete:thlprad,lwd,lwu,swd,swu,lwc,swdir,&
-    !$omp swdif,lwdca,lwuca,swdca,swuca,lw_dn_toa,lw_up_toa,sw_dn_toa,&
-    !$omp sw_up_toa,lw_dn_ca_toa,lw_up_ca_toa,sw_dn_ca_toa,sw_up_ca_toa)
+    ! thlprad is always allocated, so keep outside if-statement
+    !$acc exit data delete(thlprad)
+    !$omp target exit data map(delete:thlprad)
 
     if (iradiation /= 0) then
+
+      !$acc exit data delete(lwd, lwu, swd, swu, lwc, swdir, swdif, &
+      !$acc&                lwdca, lwuca, swdca, swuca, &
+      !$acc&                LW_dn_TOA, LW_up_TOA, SW_dn_TOA, SW_up_TOA, &
+      !$acc&                LW_dn_ca_TOA, LW_up_ca_TOA, SW_dn_ca_TOA, SW_up_ca_TOA)
+      !$omp target exit data map(delete:lwd,lwu,swd,swu,lwc,swdir,&
+      !$omp swdif,lwdca,lwuca,swdca,swuca,lw_dn_toa,lw_up_toa,sw_dn_toa,&
+      !$omp sw_up_toa,lw_dn_ca_toa,lw_up_ca_toa,sw_dn_ca_toa,sw_up_ca_toa)
+
       deallocate(thlprad,swd,swdir,swdif,swu,lwd,lwu,swdca,swuca,lwdca,lwuca,lwc)
       deallocate(SW_up_TOA, SW_dn_TOA,LW_up_TOA,LW_dn_TOA, &
                 SW_up_ca_TOA,SW_dn_ca_TOA,LW_up_ca_TOA,LW_dn_ca_TOA)
