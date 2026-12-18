@@ -1,0 +1,324 @@
+!> FFT-based Poisson solver with various FFT backends.
+module modpois_fft_solver
+
+  use modglobal,        only: itot, jtot, imax, jmax, kmax, ih, jh, i1, j1, dxi, dyi, PI, &
+                              dzf, dzh
+  use modfields,        only: rhobf, rhobh
+  use modfft2d_t,       only: fft2d_t, FORWARD_FFT, BACKWARD_FFT, fft2d_make_plan
+  use modmpi,           only: myidx, myidy, nprocx, nprocy, comm3d
+  use modprecision,     only: pois_r, longint
+  use modtimer,         only: timer_tic, timer_toc
+
+  implicit none
+
+  private
+
+  character(len=*), parameter :: modname = 'modpois_fft_solver'
+
+  public :: fft_solver_init
+  public :: fft_solve
+  public :: fft_solver_exit
+
+  class(fft2d_t), allocatable :: fft
+
+  real(pois_r), allocatable, target :: p_flat(:)
+
+  ! Helper pointers
+  real(pois_r), pointer :: Fp(:,:,:) !< Pointer to the pressure field in Fourier space.
+
+  integer :: iony !< Number of cells in the x-direction per processor when p is y-aligned.
+  integer :: jonx !< Number of cells in the y-direction per processor when p is y-aligned.
+
+  real(pois_r), allocatable :: xyrt(:,:) !< Eigenvalues of the Laplacian operator in the x-y plane.
+  real(pois_r), allocatable :: d(:,:,:)  !< ?
+
+  real(pois_r), allocatable :: a(:), b(:), c(:) !< Coefficients of the tridiagonal system in the z-direction.
+
+contains
+
+  !> Initialize the FFT-based Poisson solver.
+  !!
+  !! Setup plans, allocate memory and generate Eigenvalues.
+  !!
+  !! @param[in] lperiodic Logical array indicating periodicity in each direction.
+  !! @param[out] p Pointer to the pressure field.
+  subroutine fft_solver_init(backend_id, lperiodic, p)
+
+    integer, intent(in) :: backend_id
+    logical, intent(in) :: lperiodic(5)
+
+    real(pois_r), pointer, intent(out) :: p(:,:,:)
+
+    character(len=*), parameter :: routine = modname//'/fft_solver_init'
+
+    integer(longint) :: sz !< Required size of the work space.
+
+    ! In Fourier space, the pressure data will be "transposed" on the process grid.
+    ! I.e.: the x-direction will be distributed among the processes in the y-direction and vice-versa.
+    ! Here, we compute how many cell in the x-direction and y-direction each process will have after the FFTs.
+    iony = itot / nprocy
+    if (mod(itot, nprocy) /= 0) iony = iony + 1
+
+    jonx = jtot / nprocx
+    if (mod(jtot, nprocx) /= 0) jonx = jonx + 1
+
+    ! For a signal of length N, the FFT will result in floor(N/2) + 1 *complex* coefficients.
+    ! Because we are dealing with real input data, the imaginary component of the first coefficient is always zero,
+    ! and the imaginary component of the last coefficient is always zero if N is even.
+    ! FFTW doesn't store these (at least when using the half-complex format), but other libraries might (like cuFFT).
+    ! So, p_flat needs to be long enough to hold all complex coefficients of the longest signal.
+    ! Coincidentally, ih=jh=1 results in a large enough buffer.
+
+    allocate(p_flat((imax+2*ih)*(jmax+2*jh)*kmax))
+    !$acc enter data create(p_flat)
+
+    p(2-ih:i1+ih,2-jh:j1+jh,1:kmax) => p_flat(1:(imax+2*ih)*(jmax+2*jh)*kmax)
+    Fp(1:iony,1:jonx,1:kmax) => p_flat(1:iony*jonx*kmax)
+
+    call fft2d_make_plan( &
+      fft, &
+      backend_id, &
+      [itot, jtot, kmax], &
+      1, &
+      lperiodic, &
+      [nprocx, nprocy], &
+      [myidx, myidy], &
+      comm3d, &
+      p_flat &
+    )
+
+    allocate( &
+      xyrt(iony, jonx), &
+      d(iony, jonx, kmax) &
+    )
+
+    ! Generate eigenvalues
+    block
+
+      integer :: i, j
+      integer :: iv, jv
+
+      real(pois_r) :: fac
+      real(pois_r), allocatable :: xrt(:)
+      real(pois_r), allocatable :: yrt(:)
+      real(pois_r), allocatable :: tmp(:)
+
+      allocate(xrt(nprocy*iony), yrt(nprocx*jonx))
+
+      xrt(:) = 0
+      yrt(:) = 0
+
+      if (lperiodic(1)) then 
+        fac = 1.0_pois_r / (2 * itot)
+      else
+        fac = 1.0_pois_r / (4 * itot)
+      end if
+
+      ! The order of the eigenvalues depends on the FFT implementation.
+      ! Here, we order the eigenvalues to match the output of FFTPACK.
+
+      xrt(1) = 0
+
+      do i = 2, itot - 1, 2
+        xrt(i) = -4 * dxi**2 * (sin(real(i, pois_r) * pi * fac))**2
+        xrt(i+1) = xrt(i)
+      end do
+
+      if (mod(itot, 2) == 0) then
+        xrt(itot) = -4 * dxi**2
+      end if
+
+      if (lperiodic(3)) then 
+        fac = 1.0_pois_r / (2 * jtot)
+      else
+        fac = 1.0_pois_r / (4 * jtot)
+      end if
+
+      yrt(1) = 0
+
+      do j = 2, jtot - 1, 2
+        yrt(j) = -4 * dyi**2 * (sin(real(j, pois_r) * pi * fac))**2
+        yrt(j+1) = yrt(j)
+      end do
+
+      if (mod(jtot, 2) == 0) then
+        yrt(jtot) = -4 * dyi**2
+      end if
+
+      ! Reorder the eigenvalues to match the data layout of the FFT backend.
+      ! TODO: move functionality to fft2d class.
+      select case (backend_id)
+        case(100) ! FFTW, half-complex format
+          allocate(tmp(max(itot, jtot)))
+
+          tmp(1:itot) = xrt(1:itot)
+          do i = 1, (itot - 1) / 2
+            xrt(i+1) = tmp(2*i)
+            xrt(itot-i+1) = tmp(2*i+1)
+          end do
+          if (mod(itot, 2) == 0) xrt(itot/2+1) = tmp(itot)
+
+          tmp(1:jtot) = yrt(1:jtot)
+          do j = 1, (jtot - 1) / 2
+            yrt(j+1) = tmp(2*j)
+            yrt(jtot-j+1) = tmp(2*j+1)
+          end do
+          if (mod(jtot, 2) == 0) yrt(jtot/2+1) = tmp(jtot)
+        case(200) ! cuFFT, interleaved complex format, Pedro's flavour
+          allocate(tmp(max(itot, jtot)))
+
+          tmp(1:itot) = xrt(1:itot)
+          xrt(2) = tmp(itot)
+          xrt(3:itot) = tmp(2:itot-1)
+
+          tmp(1:jtot) = yrt(1:jtot)
+          yrt(2) = tmp(jtot)
+          yrt(3:jtot) = tmp(2:jtot-1)
+      end select
+
+      do j = 1, jonx
+        do i = 1, iony
+          iv = myidy * iony + i
+          jv = myidx * jonx + j
+          xyrt(i,j) = xrt(iv) + yrt(jv)
+        end do
+      end do
+
+    end block
+
+    allocate(a(kmax), b(kmax), c(kmax))
+
+    ! Generate tridiagional matrix
+    block 
+
+      integer :: k
+
+      do k = 1, kmax
+        a(k) = rhobh(k) / (dzf(k) * dzh(k))
+        c(k) = rhobh(k+1) / (dzf(k) * dzh(k+1))
+        b(k) = - (a(k) + c(k))
+      end do
+
+      b(1) = b(1) + a(1)
+      a(1) = 0
+      b(kmax) = b(kmax) + c(kmax)
+      c(kmax) = 0
+
+    end block
+
+    !$acc enter data copyin(xyrt, d, a, b, c)
+    !$omp target enter data map(to: p_flat, xyrt, d, a, b, c)
+
+  end subroutine fft_solver_init
+
+  subroutine fft_solve(p)
+
+    real(pois_r), pointer, intent(inout) :: p(:,:,:)
+
+    character(len=*), parameter :: routine = modname//'/fft_solve'
+
+    integer :: i, j, k
+
+    call timer_tic(routine)
+
+    call fft%exec(FORWARD_FFT)
+
+    call tridiagional_solve
+
+    call fft%exec(BACKWARD_FFT)
+
+    ! Normalize the result of the inverse FFTs.
+    !$acc parallel loop collapse(3) default(present)
+    !$omp target teams loop collapse(3)
+    do k = 1, kmax
+      do j = 2, j1
+        do i = 2, i1
+          p(i,j,k) = p(i,j,k) / real(itot*jtot, pois_r)
+        end do
+      end do
+    end do
+
+    call timer_toc(routine)
+
+  end subroutine fft_solve
+
+  subroutine fft_solver_exit()
+
+    deallocate(p_flat)
+
+  end subroutine fft_solver_exit
+
+  subroutine tridiagional_solve
+
+    character(len=*), parameter :: routine = modname//'/tridiagional_solve'
+
+    real(pois_r) :: z, bbk
+    integer      :: i, j, k
+
+    call timer_tic(routine)
+
+    !$acc parallel loop collapse(2) default(present) private(z) async(1)
+    !$omp target teams loop collapse(2)
+    do j = 1, jonx
+      do i = 1, iony
+        z = 1 / (b(1) + rhobf(1) * xyrt(i,j))
+        d(i,j,1) = c(1) * z
+        Fp(i,j,1) = Fp(i,j,1) * z
+      end do
+    end do
+
+    ! Upward sweep i=2..(n-1)
+    ! c'(i) = c(i) / [ b(i) - c'(i-1) a(i) ]
+    ! d'(i) = [ d(i) - d'(i-1) a(i) ] / [ b(i) - c'(i-1) a(i) ]
+    !$acc parallel loop collapse(2) default(present) private(bbk, z) async(1)
+    !$omp target teams loop collapse(2)
+    do j= 1, jonx
+      do i = 1, iony
+        !$acc loop seq
+        do k = 2, kmax - 1
+          bbk = b(k) + rhobf(k) * xyrt(i,j)
+          z = 1 / (bbk - a(k) * d(i,j,k-1))
+          d(i,j,k) = c(k) * z
+          Fp(i,j,k) = (Fp(i,j,k) - a(k) * Fp(i,j,k-1)) * z
+        end do
+      end do
+    end do
+
+    ! Upward sweep i=n and backsubstitution i=n
+    ! x(n) = d'(n)
+
+    !$acc parallel loop collapse(2) default(present) private(bbk, z) async(1)
+    !$omp target teams loop collapse(2)
+    do j= 1, jonx
+      do i = 1, iony
+        bbk = b(kmax) + rhobf(kmax) * xyrt(i,j)
+        z = bbk - a(kmax) * d(i,j,kmax-1)
+        if (z /= 0) then
+          Fp(i,j,kmax) = (Fp(i,j,kmax) - a(kmax) * Fp(i,j,kmax-1)) / z
+        else
+          Fp(i,j,kmax) = 0
+        end if
+      end do
+    end do
+
+    ! Backsubstitution i=n-1..1
+    ! x(i) = d'(i) - c'(i) x(i+1)
+
+    !$acc parallel loop collapse(2) default(present) async(1)
+    !$omp target teams loop collapse(2)
+    do j = 1, jonx
+      do i = 1, iony
+        !$acc loop seq
+        do k = kmax - 1, 1, -1
+          Fp(i,j,k) = Fp(i,j,k) - d(i,j,k) * Fp(i,j,k+1)
+        end do
+      end do
+    end do
+
+    !$acc wait
+
+    call timer_toc(routine)
+
+  end subroutine tridiagional_solve
+
+end module modpois_fft_solver

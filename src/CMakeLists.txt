@@ -11,7 +11,6 @@ set( dales_srcs
 	bulkmicro_sb.f90
 	daleslib.f90
 	debug.c
-	fftnew.f90
 	le_drydepos_gas.f90
 	modAGScross.f90
 	modadvection.f90
@@ -36,15 +35,12 @@ set( dales_srcs
 	modcloudstat.f90
 	modcolstat.f90
 	modcrosssection.f90
-	modcufft.f90
 	moddatetime.f90
 	moddepcrosssection.f90
 	moddrizzle.f90
 	moddrydeposition.f90
 	modemisdata.f90
 	modemission.f90
-	modfft2d.f90
-	modfftw.f90
 	modfielddump.f90
 	modfields.f90
 	modforces.f90
@@ -52,7 +48,6 @@ set( dales_srcs
 	modglobal.f90
 	modgpu.f90
 	modheterostats.f90
-	modhypre.f90
 	modibm.f90
 	modibmdata.f90
 	modlatsponge.f90
@@ -70,8 +65,6 @@ set( dales_srcs
 	modnudge.f90
 	modnudgeboundary.f90
 	modopenboundary.f90
-	modpois_data.f90
-	modpois.f90
 	modprecision.f90
 	modprecursor.f90
 	modquadrant.f90
@@ -108,7 +101,6 @@ set( dales_srcs
 	modtimestat.f90
   modtracer_type.f90
   modtracers.f90
-	modtranspose.f90
 	moduser.f90
 	modvarbudget.f90
 	modvirtualmeasurement.f90
@@ -193,6 +185,7 @@ set( rrtmg_sw_srcs
 	${PROJECT_SOURCE_DIR}/external/RRTMG/RRTMG_SW/src/rrtmg_sw_vrtqdr.f90
 )
 
+add_subdirectory( poisson )
 add_subdirectory( surface )
 add_subdirectory( utils )
 
