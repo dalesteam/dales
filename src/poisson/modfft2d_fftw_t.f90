@@ -93,19 +93,19 @@ contains
 
     ! x-pencils: data(itot, jmax, konx); y-pencils: data(jtot, konx, iony)
     if (lperiodic(1)) then
-      this%plan_x_fwd = make_plan(this%data, this%size_x, jmax * konx, FFTW_REDFT10)
-      this%plan_x_bwd = make_plan(this%data, this%size_x, jmax * konx, FFTW_REDFT01)
-    else
       this%plan_x_fwd = make_plan(this%data, this%size_x, jmax * konx, FFTW_R2HC)
       this%plan_x_bwd = make_plan(this%data, this%size_x, jmax * konx, FFTW_HC2R)
+    else
+      this%plan_x_fwd = make_plan(this%data, this%size_x, jmax * konx, FFTW_REDFT10)
+      this%plan_x_bwd = make_plan(this%data, this%size_x, jmax * konx, FFTW_REDFT01)
     end if
 
     if (lperiodic(3)) then
-      this%plan_y_fwd = make_plan(this%data, this%size_y, konx * iony, FFTW_REDFT10)
-      this%plan_y_bwd = make_plan(this%data, this%size_y, konx * iony, FFTW_REDFT01)
-    else
       this%plan_y_fwd = make_plan(this%data, this%size_y, konx * iony, FFTW_R2HC)
       this%plan_y_bwd = make_plan(this%data, this%size_y, konx * iony, FFTW_HC2R)
+    else
+      this%plan_y_fwd = make_plan(this%data, this%size_y, konx * iony, FFTW_REDFT10)
+      this%plan_y_bwd = make_plan(this%data, this%size_y, konx * iony, FFTW_REDFT01)
     end if
 
     if (.not. (c_associated(this%plan_x_fwd) .and. c_associated(this%plan_x_bwd) .and. &
